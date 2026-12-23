@@ -144,9 +144,15 @@
           ${h ? (v.error ? `<p class="err">${esc(v.error)}</p>` : '') + btn('start', 'Chia bài', 1, v.error) : '<p class="dim">Chờ chủ phòng chia bài.</p>'}`;
       },
       reveal() {
-        const ok = v.players.filter(p => p.seen).length, n = v.players.length;
-        return `${top('Vai của bạn')}${card()}${v.left?'<p class="news">'+T('Sắp vào đêm đầu','Night begins shortly')+'</p>':''}<p class="dim">${ok}/${n} người đã xem bài. Che màn hình lại khi xem nhé.</p>
-          ${v.isHost ? btn('night', ok < n ? T('Chờ mọi người xem bài','Waiting for all cards') : 'Bắt đầu đêm đầu tiên', 1,ok<n) : '<p>Chờ chủ phòng bắt đầu đêm.</p>'}${hostMenu()}`;
+        const ok = v.players.filter(p => p.confirmed).length, n = v.players.length;
+        const ready=v.me.confirmed;
+        const pending=v.players.filter(p=>!p.confirmed).map(p=>esc(p.name));
+        const status=ready?'<p class="dim">'+T('✓ Bạn đã xác nhận','✓ Role confirmed')+'</p>':
+          btn('confirmRole',T('Tôi đã hiểu nhiệm vụ của mình','I understand my role'),1,!v.me.seen||holding);
+        return `${top('Vai của bạn')}${card()}${status}
+          <p class="dim">${ok}/${n} ${T('người đã xác nhận','players confirmed')}</p>
+          ${v.isHost ? (pending.length?'<p class="small">'+T('Chờ xác nhận · ','Waiting for · ')+pending.join(', ')+'</p>':'')+
+            btn('night', ok<n ? T('Chờ mọi người xác nhận','Waiting for confirmation') : T('Bắt đầu đêm đầu tiên','Start first night'),1,ok<n) : ready?'<p>Chờ chủ phòng bắt đầu đêm.</p>':''}${hostMenu()}`;
       },
       night() {
         const t = v.turn;
@@ -205,7 +211,7 @@
 
     function manualScreen(){
       if(v.phase==='lobby'||v.phase==='end')return S[v.phase]()
-      const night=v.phase==='night',isDay=v.phase==='day',seen=v.players.filter(p=>p.seen).length
+      const night=v.phase==='night',isDay=v.phase==='day',seen=v.players.filter(p=>p.confirmed).length
       if(!v.isHost){
         if(v.phase==='reveal')return S.reveal()
         if(night)return '<div class="shut">'+T('Nhắm mắt','Close your eyes')+'</div>'
@@ -213,7 +219,8 @@
       }
       function news(){return '<p class="news">'+(v.deaths?.length?T('Bị loại · ','Out · ')+v.deaths.map(nm).join(', '):T('Không ai bị loại','Nobody was eliminated'))+'</p>'}
       const finish=()=>`<details ${open?'open':''}><summary>${T('Kết thúc ván','End game')}</summary><div class="names">${['village','wolf','solo','draw'].map(k=>`<button data-a="finish" data-id="${k}">${winText(k)}</button>`).join('')}</div></details>`
-      if(v.phase==='reveal')return top(T('Quản trò','Moderator'))+board()+`<p>${seen}/${v.players.length} ${T('đã xem vai','cards seen')}</p>`+btn('night',T('Bắt đầu đêm','Start night'),1,seen<v.players.length)+hostMenu()
+      if(v.phase==='reveal')return top(T('Quản trò','Moderator'))+board()+
+        (seen<v.players.length?'<p class="small">'+T('Chờ xác nhận · ','Waiting for · ')+v.players.filter(p=>!p.confirmed).map(p=>esc(p.name)).join(', ')+'</p>':'')+`<p>${seen}/${v.players.length} ${T('đã xác nhận','confirmed')}</p>`+btn('night',T('Bắt đầu đêm','Start night'),1,seen<v.players.length)+hostMenu()
       if(v.phase==='verdict')return news()+board()+btn('night',T('Đêm tiếp theo','Next night'),1)+finish()+hostMenu()
       const calls=night?`<p>${T('Gọi từng vai tại bàn','Call roles aloud')}</p><div class="names">${[...new Set([...WW.ORDER,...Object.keys(v.roles)])].filter(k=>v.roles[k]).map(k=>`<button data-a="call" data-id="${k}" class="${v.step.role===k?'sel':''}">${ROLES[k].name}</button>`).join('')}</div>${v.step.role?'<p>'+ROLES[v.step.role].desc+'</p>':''}`:news()
       return top((night?T('Đêm ','Night '):T('Ngày ','Day '))+v.night)+calls+`<p>${T('Chọn tất cả người bị loại','Mark all eliminations')}</p><div class="names">${v.players.filter(p=>p.alive).map(p=>`<button data-a="mark" data-id="${p.id}" class="${v.pending.includes(p.id)?'sel':''}"><span>${nm(p.id)}<br><small>${ROLES[p.role].name}</small></span></button>`).join('')}</div>`+(v.preview?`<p>${T('Sẽ loại · ','Eliminate · ')}${v.pending.map(nm).join(', ')||T('Không ai','Nobody')}</p>`+btn('publish',T('Công bố','Publish'),1):btn('preview',T('Xem trước','Preview'),1))+(night?'':finish()+hostMenu())

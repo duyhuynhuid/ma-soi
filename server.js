@@ -5,17 +5,17 @@ const PORT = process.env.PORT || 3000, PUB = path.join(__dirname, 'public'), SPE
 const t0 = Date.now(), clock = () => t0 + (Date.now() - t0) * SPEED;
 const lan=Object.values(require('os').networkInterfaces()).flat().find(i=>i.family==='IPv4'&&!i.internal&&/^(192\.168\.|10\.|172\.(1[6-9]|2[0-9]|3[01])\.)/.test(i.address));
 const rooms = new Map(); // mã phòng -> { r, tokens: Map(token -> id), conns: Map(id -> Set(res)), used, hostGone }
-const TYPES = { '.webp':'image/webp', '.svg':'image/svg+xml', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2' };
+const TYPES = { '.mp3':'audio/mpeg', '.webp':'image/webp', '.svg':'image/svg+xml', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2' };
 const files = {};
 (function load(dir, base) { for (const f of fs.readdirSync(dir, { withFileTypes: true })) f.isDirectory() ? load(path.join(dir, f.name), base + f.name + '/') : files[base + f.name] = fs.readFileSync(path.join(dir, f.name)); })(PUB, '/');
 
 const bad = (m, code = 400) => { const e = new Error(m); e.user = true; e.code = code; throw e; };
 const find = c => rooms.get(String(c || '').toUpperCase()) || bad('Không tìm thấy phòng này. Kiểm tra lại mã nhé.', 404);
 const who = (R, t) => R.tokens.get(String(t)) || bad('Bạn không còn ở trong phòng này.', 403);
-function push(R) {
+function push(R, audience=null) {
   if(R.owner!==R.r.hostId){R.owner=R.r.hostId;R.r.recovery=crypto.randomBytes(8).toString('hex').toUpperCase()}
   R.used = Date.now();
-  for (const [id, set] of R.conns) { if (!set.size) continue; const v = WW.view(R.r, id, clock()); v.left /= SPEED; const d = `data: ${JSON.stringify({ v })}\n\n`; for (const res of set) res.write(d); }
+  for (const [id, set] of R.conns) { if (!set.size || (audience && !audience(id))) continue; const v = WW.view(R.r, id, clock()); v.left /= SPEED; const d = `data: ${JSON.stringify({ v })}\n\n`; for (const res of set) res.write(d); }
 }
 const person = (R, id) => R.r.players.find(p => p.id === id) || R.r.speakers.find(p => p.id === id);
 function drop(R, id, msg) {
@@ -55,7 +55,12 @@ const API = {
     WW.act(R.r, id, a, clock());
     if (a.t === 'kick' && a.id!==id) drop(R, a.id, 'Chủ phòng đã mời bạn ra.');
     if (a.t === 'again' || a.t === 'stop') for (const i of new Set(R.tokens.values())) if (!person(R, i)) drop(R, i, 'Ván đã kết thúc, bạn vào lại phòng nhé.');
-    push(R); return {};
+    // Do not signal private taps to other players through event timing.
+    if(a.t==='pick'||a.t==='seen'){
+      const pack=a.t==='pick'&&R.r.step?.role==='wolf'&&WW.isWolf(person(R,id));
+      push(R,other=>other===id||pack&&WW.view(R.r,other,clock()).turn?.role==='wolf');
+    }else push(R);
+    return {};
   },
   leave(b) {
     const R = find(b.code), id = who(R, b.token), r = R.r;

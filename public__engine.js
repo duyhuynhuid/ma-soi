@@ -58,7 +58,7 @@
     name = String(name || '').replace(/\s+/g, ' ').trim().slice(0, 14);
     if (!name) fail('Bạn chưa nhập tên.');
     if (r.players.some(p => p.name.toLowerCase() === name.toLowerCase())) fail('Tên này có người dùng rồi. Chọn tên khác nhé.');
-    r.players.push({ id, name, online: true, speaker: false, alive: true, role: null, seen: false });
+    r.players.push({ id, name, online: true, speaker: false, alive: true, role: null, seen: false, confirmed: false });
     r.hostId ||= id;
     if (r.autoRoles) r.roles = suggest(Math.max(MIN, r.players.length),r.manual,r.deck);
   }
@@ -81,11 +81,11 @@
     for (const k of Object.keys(r.roles)) for (let i = 0; i < r.roles[k]; i++) deck.push(k);
     while (deck.length < r.players.length) deck.push('villager');
     shuffle(deck);
-    r.players.forEach((p, i) => Object.assign(p, { alive: true, role: deck[i], seen: false }));
+    r.players.forEach((p, i) => Object.assign(p, { alive: true, role: deck[i], seen: false, confirmed: false }));
     Object.assign(r, { night: 0, log: [], winner: null, lastGuard: null, target: null, heal: true, poison: true, checks: [], deaths: [], votes: {}, tally: null });
     resetPowers(r);
     go(r, 'reveal', 0, 0);
-    say(r, 'Bài đã chia. Mọi người nhấn giữ lá bài để xem vai của mình.');
+    say(r, 'Bài đã chia. Nhấn giữ để xem vai, sau đó thả tay và bấm xác nhận.');
   }
 
   // Ordinary wolves and villagers may repeat. A named power has one owner.
@@ -119,6 +119,8 @@
     r.night++;
     if(isAlive(r,r.delayed))changeRole(r,P(r,r.delayed),'wolf');
     r.delayed=null;
+    // A timeout keeps the last valid selection. Fresh state skips optional
+    // actions, preserves potions and retains only a living hunter target.
     r.act={moves:{},bites:{},victims:[],limit:r.bonus?2:1,guard:null,bite:null,check:null,heal:false,poison:null,kill:[],swap:[],blocked:null,immune:[],flags:[],events:[]};
     r.bonus=false;r.repeat=false;r.extraVote=false;r.skipVote=false;r.notices=[];
     if(r.target&&!isAlive(r,r.target))r.target=null;
@@ -438,11 +440,11 @@
       if (p) p.speaker = !!a.on;
       return;
     }
-    if(r.manual && r.hostId!==id && !['seen'].includes(a.t))fail('Chỉ quản trò được điều khiển.');
+    if(r.manual && r.hostId!==id && !['seen','confirmRole'].includes(a.t))fail('Chỉ quản trò được điều khiển.');
     const me = P(r, id) || (r.manual && id===r.hostId && r.speakers.find(x=>x.id===id)); if (!me) fail('Bạn không ở trong phòng này.');
     const host = r.hostId === id, needHost = () => host || fail('Chỉ chủ phòng làm được việc này.');
     const at = x => r.phase === x || fail('Đã qua lượt này rồi.');
-    if(a.t==='night'&&r.phase==='reveal'&&r.players.some(p=>!p.seen))fail('Cần chờ tất cả người chơi xem bài.');
+    if(a.t==='night'&&r.phase==='reveal'&&r.players.some(p=>!p.confirmed))fail('Cần chờ tất cả người chơi xác nhận vai trò.');
     if(r.manual && host){
       const stage=()=>{if(!['night','day'].includes(r.phase))fail('Chưa đến lượt.')};
       if(a.t==='mark'){stage();if(!isAlive(r,a.id))fail('Ghế không hợp lệ.');r.pending=r.pending.includes(a.id)?r.pending.filter(i=>i!==a.id):[...r.pending,a.id];r.preview=false;return}
@@ -489,6 +491,11 @@
         if (r.autoRoles) r.roles = suggest(Math.max(MIN, r.players.length),r.manual,r.deck);
         return;
       case 'start': needHost(); at('lobby'); return start(r);
+      case 'confirmRole':
+        at('reveal');
+        if(!me.seen)fail('Hãy xem vai của bạn trước khi xác nhận.');
+        me.confirmed=true;
+        return;
       case 'seen':
         at('reveal');me.seen=true;
         return;
@@ -511,13 +518,15 @@
         r.votes[id] = a.id;
         if (alive(r).every(p => !eligible(r,p)||r.votes[p.id])) r.endsAt = Math.min(r.endsAt, now + 2500);
         return;
-      case 'pick': return pick(r, me, a);
+      case 'pick':
+        if(r.phase!=='night'||r.step?.k!=='turn'||now>=r.endsAt)fail('Đã hết lượt hành động.');
+        return pick(r, me, a);
     }
     fail('Thao tác không hợp lệ.');
   }
   function toLobby(r) {
     r.players = r.players.filter(p => p.online || p.id === r.hostId);
-    r.players.forEach(p => Object.assign(p, { alive: true, role: null, seen: false }));
+    r.players.forEach(p => Object.assign(p, { alive: true, role: null, seen: false, confirmed: false }));
     Object.assign(r, { night: 0, log: [], winner: null, tally: null, deaths: [], step: null, act: null, checks: [], target: null });
     if (r.autoRoles) r.roles = suggest(Math.max(MIN, r.players.length),r.manual,r.deck);
     go(r, 'lobby', 0, 0); r.say = null;
@@ -530,7 +539,7 @@
     const v = {
       code: r.code, phase: r.phase, night: r.night, left: r.endsAt ? Math.max(0, r.endsAt - now) : 0, isHost: r.hostId === id, say: r.say,
       hasSpeaker: [...r.players, ...r.speakers].some(p => p.speaker && p.online !== false),
-      players: r.players.map(p => ({ id: p.id, name: p.name, alive: p.alive, online: p.online, host: p.id === r.hostId, seen: r.phase === 'reveal' ? p.seen : undefined,
+      players: r.players.map(p => ({ id: p.id, name: p.name, alive: p.alive, online: p.online, host: p.id === r.hostId, confirmed: r.phase === 'reveal' ? p.confirmed : undefined,
         role: end || (r.cfg.revealDead && !p.alive) ? p.role : undefined })),
       roles: r.roles, cfg: r.cfg, me: null,
     };
@@ -544,11 +553,11 @@
     if(v.isHost && r.recovery && r.phase==='lobby')v.recovery=r.recovery;
     if(r.manual){
       if(v.isHost){v.players.forEach(p=>p.role=P(r,p.id).role);v.pending=r.pending||[];v.preview=r.preview;v.me={id,alive:false}}
-      else if(me)v.me={id,name:me.name,alive:me.alive,role:me.role,seen:me.seen};
+      else if(me)v.me={id,name:me.name,alive:me.alive,role:me.role,seen:me.seen,confirmed:me.confirmed};
       return v
     }
     if (!me) return v;
-    v.me = { id, name: me.name, alive: me.alive, role: me.role, seen: me.seen, vote: r.votes?.[id] };
+    v.me = { id, name: me.name, alive: me.alive, role: me.role, seen: me.seen, confirmed: me.confirmed, vote: r.votes?.[id] };
     if(r.phase==='lobby')return v;
     if(isWolf(me)&&me.alive)v.me.pack=r.players.filter(p=>isWolf(p)&&p.id!==id).map(p=>p.id);
     if(me.role==='seer')v.me.checks=r.checks;
