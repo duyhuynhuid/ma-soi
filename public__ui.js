@@ -24,7 +24,7 @@
 
   function mount(root, o) {
     // o: send(action), speakerOn(), toggleSpeaker(), qr(code), leave()
-    let v = null, html = '', holding = false, toastT = 0, end = 0, pend = null, open = false;
+    let timeOpen=false;let v = null, html = '', holding = false, toastT = 0, end = 0, pend = null, open = false;
     root.classList.add('ww'); root.innerHTML = '<div class="toast" role="status" hidden></div>';
     const toast = root.firstChild, body = document.createElement('div'); body.style.display = 'contents'; root.prepend(body);
     const nm = id => esc(v.players.find(p => p.id === id)?.name);
@@ -122,8 +122,11 @@
     const S = {
       lobby() {
         const n = v.players.length, c = v.roles, total = Object.values(c).reduce((s,n)=>s+n,0), h = v.isHost;
-        const sel = (k, val, opts) => `<select data-cfg="${k}" aria-label="${k}" ${h ? '' : 'disabled'}>${opts.map(([a, t]) => `<option value="${a}" ${String(a) === String(val) ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
+        const sel = (k, val, opts) => `<select data-cfg="${k}" aria-label="${k.startsWith('roleTime:')?esc(WW.ROLES[k.split(':')[1]].name):k}" ${h ? '' : 'disabled'}>${opts.map(([a, t]) => `<option value="${a}" ${String(a) === String(val) ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
         
+        const seconds=[10,15,20,25,30,40,45,60,75,90,120].map(x=>[x,x+T(' giây',' s')]);
+        const timed=[...new Set((WW.sequence||WW.ORDER).filter(k=>WW.ROLES[k]&&(k==='wolf'||c[k])))];
+        const customTimes=timed.length?`<details data-times ${timeOpen?'open':''}><summary>${T('Chỉnh riêng từng vai','Individual role times')}</summary>${timed.map(k=>`<div class="set"><span>${esc(WW.ROLES[k].name)}</span>${sel('roleTime:'+k,v.cfg.secs[k]||0,[[0,T('Theo chung','Default')],...seconds])}</div>`).join('')}</details>`:'';
         return `<div class="roomTitle">${v.manual?T('Quản trò trực tiếp','Human moderator')+' · '+decks[v.deck]:T('Phòng chờ','Lobby')}</div><div class="top"><div><p class="dim">Mã phòng</p><div class="code">${esc(v.code)}</div></div>${o.qr ? `<div class="qr">${o.qr(v.code)}</div>` : ''}</div>
           ${o.invite?btn('invite',T('Chia sẻ liên kết phòng','Share room link')):''}
           <div class="top"><h2>${n}${v.capacity?'/'+v.capacity:''} người</h2>${o.leave ? btn('leave', 'Rời phòng') : ''}</div>
@@ -131,8 +134,10 @@
           ${roleControls(c,h,total,n)}
           ${v.manual?'':`<div><h2 style="margin-bottom:8px">Luật phòng</h2>
           ${c.r0?`<div class="set"><span>${T('Cặp khác phe','Mixed lovers')}</span>${sel('lovers',+v.cfg.lovers,[[1,T('Thắng riêng','Win alone')],[0,T('Theo phe','By team')]])}</div>`:''}
-          <div class="set"><span>Thời gian mỗi vai</span>${sel('pace', v.cfg.secs.guard, [[10, 'Nhanh'], [15, 'Vừa'], [20, 'Chậm']])}</div>
-          <div class="set"><span>Thảo luận</span>${sel('discuss', v.cfg.discuss, [[60, '1 phút'], [120, '2 phút'], [180, '3 phút'], [300, '5 phút'], [480, '8 phút']])}</div>
+          <div class="set"><span>${T('Lượt hành động đêm','Night action')}</span>${sel('pace',v.cfg.pace||20,seconds)}</div>
+          ${customTimes}
+          <div class="set"><span>Thảo luận</span>${sel('discuss',v.cfg.discuss,[30,60,90,120,180,240,300,480,600,900].map(x=>[x,x%60===0?x/60+T(' phút',' min'):x+T(' giây',' s')]))}</div>
+          <div class="set"><span>${T('Thời gian bỏ phiếu','Voting time')}</span>${sel('vote',v.cfg.vote,seconds)}</div>
           <div class="set"><span>Vai người chết</span>${sel('revealDead', v.cfg.revealDead ? 1 : 0, [[0, 'Giữ kín'], [1, 'Công bố']])}</div></div>
           ${spk()}${v.hasSpeaker ? '' : '<p class="dim small">Chưa có máy nào làm loa. Bật loa trên một máy để app đọc lời dẫn.</p>'}`}
           ${v.recovery?`<details ${open?'open':''}><summary>${T('Xem mã khôi phục riêng','Show private recovery key')}</summary><strong>${v.recovery}</strong><p>${T('Cất riêng mã này. Người có mã có thể lấy quyền và ghế của bạn.','Keep this private. The key transfers your seat and host access.')}</p></details>`:''}
@@ -141,7 +146,7 @@
       reveal() {
         const ok = v.players.filter(p => p.seen).length, n = v.players.length;
         return `${top('Vai của bạn')}${card()}${v.left?'<p class="news">'+T('Sắp vào đêm đầu','Night begins shortly')+'</p>':''}<p class="dim">${ok}/${n} người đã xem bài. Che màn hình lại khi xem nhé.</p>
-          ${v.isHost ? btn('night', ok < n ? 'Bắt đầu đêm (còn người chưa xem)' : 'Bắt đầu đêm đầu tiên', 1) : '<p>Chờ chủ phòng bắt đầu đêm.</p>'}${hostMenu()}`;
+          ${v.isHost ? btn('night', ok < n ? T('Chờ mọi người xem bài','Waiting for all cards') : 'Bắt đầu đêm đầu tiên', 1,ok<n) : '<p>Chờ chủ phòng bắt đầu đêm.</p>'}${hostMenu()}`;
       },
       night() {
         const t = v.turn;
@@ -208,7 +213,7 @@
       }
       function news(){return '<p class="news">'+(v.deaths?.length?T('Bị loại · ','Out · ')+v.deaths.map(nm).join(', '):T('Không ai bị loại','Nobody was eliminated'))+'</p>'}
       const finish=()=>`<details ${open?'open':''}><summary>${T('Kết thúc ván','End game')}</summary><div class="names">${['village','wolf','solo','draw'].map(k=>`<button data-a="finish" data-id="${k}">${winText(k)}</button>`).join('')}</div></details>`
-      if(v.phase==='reveal')return top(T('Quản trò','Moderator'))+board()+`<p>${seen}/${v.players.length} ${T('đã xem vai','cards seen')}</p>`+btn('night',T('Bắt đầu đêm','Start night'),1)+hostMenu()
+      if(v.phase==='reveal')return top(T('Quản trò','Moderator'))+board()+`<p>${seen}/${v.players.length} ${T('đã xem vai','cards seen')}</p>`+btn('night',T('Bắt đầu đêm','Start night'),1,seen<v.players.length)+hostMenu()
       if(v.phase==='verdict')return news()+board()+btn('night',T('Đêm tiếp theo','Next night'),1)+finish()+hostMenu()
       const calls=night?`<p>${T('Gọi từng vai tại bàn','Call roles aloud')}</p><div class="names">${[...new Set([...WW.ORDER,...Object.keys(v.roles)])].filter(k=>v.roles[k]).map(k=>`<button data-a="call" data-id="${k}" class="${v.step.role===k?'sel':''}">${ROLES[k].name}</button>`).join('')}</div>${v.step.role?'<p>'+ROLES[v.step.role].desc+'</p>':''}`:news()
       return top((night?T('Đêm ','Night '):T('Ngày ','Day '))+v.night)+calls+`<p>${T('Chọn tất cả người bị loại','Mark all eliminations')}</p><div class="names">${v.players.filter(p=>p.alive).map(p=>`<button data-a="mark" data-id="${p.id}" class="${v.pending.includes(p.id)?'sel':''}"><span>${nm(p.id)}<br><small>${ROLES[p.role].name}</small></span></button>`).join('')}</div>`+(v.preview?`<p>${T('Sẽ loại · ','Eliminate · ')}${v.pending.map(nm).join(', ')||T('Không ai','Nobody')}</p>`+btn('publish',T('Công bố','Publish'),1):btn('preview',T('Xem trước','Preview'),1))+(night?'':finish()+hostMenu())
@@ -225,7 +230,7 @@
       }
       if(g.translateUI)h=g.translateUI(h,v);
       if(o.replay&&v.manual&&v.isHost&&v.phase!=='end')
-        h+=btn('speaker',o.speakerOn()?T('Tắt âm nền','Turn ambience off'):T('Bật âm nền ban đêm','Turn night ambience on'));
+        h+=btn('speaker',o.speakerOn()?T('Tắt âm nền','Turn ambience off'):T('Bật âm nền ngày và đêm','Turn night ambience on'));
       if(o.replay&&o.speakerOn()&&v.phase!=='end'&&g.WWAudio?.volumeControl)
         h+=g.WWAudio.volumeControl(document.documentElement.lang==='en');
       if (h !== html) {
@@ -264,8 +269,8 @@
       if(a==='finish'&&!confirm(winText(id)+'?'))return; if (a === 'stop' && pend !== 'stop') { pend = 'stop'; open = true; draw(); setTimeout(() => { if (pend === 'stop') { pend = null; draw(); } }, 3000); return; }
       send({ t: a, id });
     });
-    root.addEventListener('toggle', e => { if (e.target.matches('details')) open = e.target.open; }, true);
-    root.addEventListener('change', e => { const k = e.target.dataset.cfg; if (k) send({ t: 'cfg', k, v: +e.target.value }); });
+    root.addEventListener('toggle', e => { if(e.target.matches('[data-times]'))timeOpen=e.target.open;else if(e.target.matches('details'))open=e.target.open; }, true);
+    root.addEventListener('change', e => { const k = e.target.dataset.cfg; if(k){const [key,role]=k.split(':');send({t:'cfg',k:key,role,v:+e.target.value})} });
     const hold = on => { if (holding === on) return; holding = on; draw(); if (on && v.phase === 'reveal' && !v.me.seen) send({ t: 'seen' }); };
     root.addEventListener('pointerdown', e => { if (e.target.closest('[data-hold]')) { e.preventDefault(); hold(true); } });
     for (const x of ['pointerup', 'pointercancel', 'blur', 'visibilitychange']) (x === 'visibilitychange' ? document : g).addEventListener(x, () => hold(false));

@@ -44,7 +44,7 @@
     return {
       code, hostId: null, players: [], speakers: [], phase: 'lobby', endsAt: 0, night: 0, log: [], sayId: 0, say: null,
       roles: suggest(MIN), autoRoles: true,
-      cfg: { lovers:true, discuss: 180, vote: 30, revealDead: false, secs: { guard: 15, hunter: 15, wolf: 25, seer: 15, witch: 20 } },
+      cfg: { lovers:true, discuss: 180, vote: 30, revealDead: false, pace:20, secs: {} },
     };
   }
   const P = (r, id) => r.players.find(p => p.id === id);
@@ -141,8 +141,8 @@
     const k=s.role;
     if(s.k==='sleep'){go(r,'night',11,now);say(r,'Trời tối rồi. Cầm điện thoại úp vào người và nhắm mắt lại.','howl')}
     if(s.k==='turn'){
-      const seconds=k==='identity'?8:k==='pair'?10:(r.cfg.secs[k]||r.cfg.secs.guard+5)+Math.floor(r.players.length/20)*5;
-      go(r,'night',4+seconds,now);
+      const seconds=k==='identity'?8:k==='pair'?10:(r.cfg.secs[k]||r.cfg.pace);
+      go(r,'night',seconds,now);
       const cue={r0:'Thần Tình Yêu thức dậy. Chọn hai người để ghép đôi.',pair:'Cả làng nhìn riêng màn hình để kiểm tra ghép đôi, sau đó nhắm mắt.',identity:'Cả làng hé mắt nhìn riêng màn hình để kiểm tra vai của mình.',answer:'Người đã khuất mở mắt. Nếu được hỏi, hãy trả lời.'};
       say(r,cue[k]||ASK[k]||roleName(k)+' thức dậy. Hãy xem hướng dẫn trên điện thoại.');
     }
@@ -422,8 +422,7 @@
   }
   function tick(r,now){
     if(!r.endsAt||now<r.endsAt)return false;
-    if(r.phase==='reveal'&&!r.manual)beginNight(r,now);
-    else if(r.phase==='night')nextStep(r,now);
+    if(r.phase==='night')nextStep(r,now);
     else if(r.phase==='day')openVote(r,now);
     else if(r.phase==='vote')closeVote(r,now);
     else if(r.phase==='verdict'){
@@ -443,6 +442,7 @@
     const me = P(r, id) || (r.manual && id===r.hostId && r.speakers.find(x=>x.id===id)); if (!me) fail('Bạn không ở trong phòng này.');
     const host = r.hostId === id, needHost = () => host || fail('Chỉ chủ phòng làm được việc này.');
     const at = x => r.phase === x || fail('Đã qua lượt này rồi.');
+    if(a.t==='night'&&r.phase==='reveal'&&r.players.some(p=>!p.seen))fail('Cần chờ tất cả người chơi xem bài.');
     if(r.manual && host){
       const stage=()=>{if(!['night','day'].includes(r.phase))fail('Chưa đến lượt.')};
       if(a.t==='mark'){stage();if(!isAlive(r,a.id))fail('Ghế không hợp lệ.');r.pending=r.pending.includes(a.id)?r.pending.filter(i=>i!==a.id):[...r.pending,a.id];r.preview=false;return}
@@ -472,11 +472,15 @@
       case 'cfg': {
         needHost(); at('lobby');
         const v = Number(a.v);
+        if(!['lovers','revealDead'].includes(a.k)&&!Number.isSafeInteger(v))fail('Thời gian không hợp lệ.');
         if(a.k==='lovers')r.cfg.lovers=!!a.v;
         else if (a.k === 'revealDead') r.cfg.revealDead = !!a.v;
         else if (a.k === 'discuss' && v >= 30 && v <= 900) r.cfg.discuss = v;
         else if (a.k === 'vote' && v >= 10 && v <= 120) r.cfg.vote = v;
-        else if (a.k === 'pace' && [10, 15, 20].includes(v)) r.cfg.secs = { guard: v, hunter: v, seer: v, wolf: v + 10, witch: v + 5 };
+        else if (a.k==='pace' && v>=10 && v<=120) r.cfg.pace=v;
+        else if (a.k==='roleTime' && sequence.includes(a.role) && Object.hasOwn(ROLES,a.role) && (v===0||v>=10&&v<=120)){
+          if(v)r.cfg.secs[a.role]=v;else delete r.cfg.secs[a.role];
+        }else fail('Thời gian không hợp lệ.');
         return;
       }
       case 'kick':
@@ -487,10 +491,6 @@
       case 'start': needHost(); at('lobby'); return start(r);
       case 'seen':
         at('reveal');me.seen=true;
-        if(!r.manual&&!r.endsAt&&r.players.every(p=>p.seen)){
-          r.endsAt=now+6000;
-          say(r,'Mọi người đã xem vai. Chuẩn bị nhắm mắt.');
-        }
         return;
       case 'night': needHost(); at('reveal'); return beginNight(r, now);
       case 'more': needHost(); at('day'); r.endsAt += 60000; return;
@@ -573,6 +573,6 @@
     return v;
   }
 
-  g.WW = { CORE, isWolf, ROLES, ORDER, SPECIAL, MIN, MAX, createRoom, addPlayer, act, tick, view, suggest, rnd, alive };
+  g.WW = { sequence, CORE, isWolf, ROLES, ORDER, SPECIAL, MIN, MAX, createRoom, addPlayer, act, tick, view, suggest, rnd, alive };
   if (typeof module !== 'undefined') module.exports = g.WW;
 })(globalThis);

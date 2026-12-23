@@ -53,9 +53,9 @@
     if (AC && !ctx) {
       try{ctx = new AC()}catch{return}
     }
-    if(level&&ctx&&!track&&!loading){
+    if(level&&ctx){
       // Preload on the speaker only, before the first night.
-      loadTrack();
+      for(const name of ['night','day','rooster'])Promise.resolve(loadTrack(name)).then(x=>{if(x)buffers.set(name,x)});
     }
     ctx?.resume().catch(()=>{if(!media)status('error')});
     if(ctx){
@@ -69,19 +69,24 @@
     v.gain.setValueAtTime(.0001, t); v.gain.exponentialRampToValueAtTime(vol, t + Math.min(.4, len * .1)); v.gain.exponentialRampToValueAtTime(.0001, t + len);
     o.connect(v).connect(ctx.destination); o.start(t); o.stop(t + len);
   }
-  // The soundscape has its own clock. It never follows role changes or player actions.
-  let night=false, level=55, track=null, loading=null, mix=null;
+  // Sound follows public phases only. Nothing here consumes a private choice.
+  const videos={night:'GM8s7-xAbU0',day:'eX3ioEkKpH0'};
+  const buffers=new Map();
+  let scene='',level=55,mix=null,crow=null,panel=null,player=null,observer=null,videoOn=false,cycle=0,ytReady=null;
+  let useYT=true;
   try{
     const saved=g.localStorage?.getItem('ww.nightVolume');
     if(saved!=null&&/^\d{1,3}$/.test(saved))level=Math.min(100,+saved);
+    useYT=g.localStorage?.getItem('ww.music')!=='local';
   }catch{}
   function fade(bus,target,time){
     const gain=bus.gain, now=ctx.currentTime;
-    gain.cancelScheduledValues(now);
-    gain.setTargetAtTime(target,now,time);
+    gain.cancelScheduledValues(now);gain.setTargetAtTime(target,now,time);
   }
   function balance(){
-    if(mix)fade(mix.bus,level/100*(speaking ? .32 : 1),speaking ? .09 : .4);
+    const gain=level/100*(speaking ? .27 : 1);
+    if(mix)fade(mix.bus,gain*(scene==='day' ? .66 : videoOn ? 0 : 1),speaking ? .09 : .4);
+    try{player?.setVolume?.(Math.round(gain*60))}catch{}
   }
   function silence(immediate=false){
     if(!mix)return;
@@ -90,41 +95,112 @@
     else fade(bus,0,.18);
     src.stop(ctx.currentTime+(immediate?0:1.15));
   }
-  function loadTrack(){
-      if(!loading)loading=(async()=>{
-        const res=await fetch(g.WWNightURL||'/night.mp3');
-        if(!res.ok)throw Error('Night audio unavailable');
-        track=await ctx.decodeAudioData(await res.arrayBuffer());
-        startTrack();
-      })().catch(()=>{loading=null;if(night&&on)status('music-error')});
+  function loadTrack(name){
+    if(!ctx)return Promise.resolve(null);
+    if(!buffers.has(name)){
+      const local={night:g.WWNightURL,day:g.WWDayURL,rooster:g.WWRoosterURL};
+      buffers.set(name,(async()=>{
+        const res=await fetch(local[name]||'/'+name+'.mp3');
+        if(!res.ok)throw Error('Audio unavailable');
+        return ctx.decodeAudioData(await res.arrayBuffer());
+      })().catch(()=>{buffers.delete(name);return null}));
+    }
+    return buffers.get(name);
   }
   function startTrack(){
-    if(!ctx||!on||!night||!level||mix)return;
-    if(!track){loadTrack();return}
-    const src=ctx.createBufferSource(), bus=ctx.createGain();
-    src.buffer=track;src.loop=true;
-    src.loopStart=.046;src.loopEnd=Math.min(track.duration,96.046);
-    bus.gain.value=0;
-    src.connect(bus);bus.connect(ctx.destination);
-    src.onended=()=>{src.disconnect();bus.disconnect()};
-    mix={src,bus};src.start(0,src.loopStart);balance();
+    if(!ctx||!on||!scene||!level||mix)return;
+    const name=scene;
+    function start(track){
+      if(!track||name!==scene||!on||!level||mix)return;
+      const src=ctx.createBufferSource(),bus=ctx.createGain();
+      src.buffer=track;src.loop=true;src.loopStart=.046;src.loopEnd=Math.min(track.duration,(scene==='night'?96:64)+.046);
+      bus.gain.value=0;src.connect(bus);bus.connect(ctx.destination);
+      src.onended=()=>{src.disconnect();bus.disconnect()};
+      mix={src,bus};src.start(0,src.loopStart);balance();
+    }
+    if(buffers.get(name)?.duration)start(buffers.get(name));
+    else Promise.resolve(loadTrack(name)).then(track=>{if(track)buffers.set(name,track);start(track)});
   }
-  function setNight(value){
-    if(value===night)return;
-    night=value;
-    if(night)startTrack();else silence();
+  function rooster(){
+    if(!level||!ctx)return 0;
+    const track=buffers.get('rooster');
+    if(!track?.duration){Promise.resolve(loadTrack('rooster')).then(x=>{if(x)buffers.set('rooster',x)});return 0}
+    const src=ctx.createBufferSource(),bus=ctx.createGain();
+    src.buffer=track;bus.gain.value=level/100*.84;src.connect(bus);bus.connect(ctx.destination);
+    crow=src;src.onended=()=>{if(crow===src)crow=null;src.disconnect();bus.disconnect()};
+    src.start();return Math.min(2100,track.duration*1000);
+  }
+  function removeVideo(){
+    cycle++;observer?.disconnect();observer=null;
+    try{player?.destroy?.()}catch{}
+    player=null;videoOn=false;panel?.remove();panel=null;balance();
+  }
+  function youtube(){
+    if(g.YT?.Player)return Promise.resolve(g.YT);
+    if(!ytReady)ytReady=new Promise((ok,no)=>{
+      const script=document.createElement('script'),old=g.onYouTubeIframeAPIReady;
+      g.onYouTubeIframeAPIReady=()=>{ok(g.YT);old?.()};
+      script.onerror=no;script.src='https://www.youtube.com/iframe_api';document.head.append(script);
+    });
+    return ytReady;
+  }
+  function videoPanel(){
+    if(!scene||!level||!on||!g.document?.createElement)return;
+    const host=document.getElementById('nightLevel')||document.querySelector('.ww');
+    if(!host)return;
+    const en=document.documentElement.lang==='en',id=videos[scene],epoch=cycle;
+    panel=document.createElement('section');panel.style.cssText='width:100%;flex:none;max-width:480px;margin:0 auto;font-size:13px';
+    const line=document.createElement('div'),button=document.createElement('button');
+    button.type='button';button.style.cssText='width:100%;margin:6px 0;font-size:14px';
+    button.textContent=useYT?(en?'Use built-in audio':'Dùng âm nền có sẵn'):(en?'Play YouTube':'Phát từ YouTube');
+    button.onclick=()=>{useYT=!useYT;try{g.localStorage.setItem('ww.music',useYT?'youtube':'local')}catch{}removeVideo();videoPanel()};
+    function label(text){if(cycle===epoch)line.textContent=text}
+    const fallback=en?'Built-in audio playing':'Đang dùng âm nền có sẵn';
+    panel.append(line,button);host.append(panel);label(fallback);
+    if(!useYT||!/^https?:$/.test(location.protocol)||!navigator.onLine)return;
+    const slot=document.createElement('div');slot.style.cssText='width:100%;min-height:202px;aspect-ratio:16/9';
+    const frame=document.createElement('div');slot.append(frame);panel.append(slot);
+    let visible=false,attempted=false;
+    function local(){if(cycle!==epoch)return;videoOn=false;balance();label(fallback)}
+    function tryPlay(){
+      if(epoch!==cycle||!visible||document.hidden||!player?.playVideo||attempted)return;
+      attempted=true;balance();player.playVideo();
+    }
+    if(g.IntersectionObserver){
+      observer=new IntersectionObserver(entries=>{visible=entries[0].intersectionRatio>=.5;tryPlay()},{threshold:[0,.5]});
+      observer.observe(slot);
+    }else visible=true;
+    youtube().then(YT=>{
+      if(cycle!==epoch)return;
+      player=new YT.Player(frame,{width:'100%',height:'100%',videoId:id,
+        playerVars:{playsinline:1,controls:1,origin:location.origin,loop:1,playlist:id},
+        events:{onReady:e=>{e.target.getIframe().style.minHeight='202px';balance();tryPlay()},
+        onStateChange:e=>{
+          if(epoch!==cycle)return;
+          if(e.data===1&&!e.target.isMuted()){videoOn=true;balance();label(en?'YouTube audio':'Đang phát từ YouTube')}
+          else if(e.data!==1||e.target.isMuted())local();
+        },onAutoplayBlocked:local,onError:local}});
+    }).catch(()=>{slot.remove();local()});
+  }
+  function setScene(next){
+    if(next===scene)return false;
+    silence();removeVideo();if(crow){crow.stop();crow=null}
+    scene=next;
+    if(scene){startTrack();videoPanel()}
+    return true;
   }
   function volume(value){
     if(value!==undefined&&Number.isFinite(+value)){
       level=Math.round(Math.min(100,Math.max(0,+value)));
       try{g.localStorage.setItem('ww.nightVolume',String(level))}catch{}
-      if(!level)silence();else if(mix)balance();else startTrack();
+      if(!level){silence();removeVideo();if(crow){crow.stop();crow=null}}
+      else{if(mix)balance();else startTrack();if(!panel)videoPanel()}
     }
     return level;
   }
   function volumeControl(en){
     return '<label style="display:flex;align-items:center;gap:10px;font-size:14px;min-height:42px;flex-wrap:wrap"><span>'+
-      (en?'Night ambience':'Âm nền ban đêm')+'</span><input type="range" min="0" max="100" step="5" value="'+level+'" data-night-volume style="flex:1;min-width:80px;width:110px;min-height:38px;background:none;border:0;padding:0;accent-color:#d6aa70"><output style="min-width:42px;text-align:right">'+level+'%</output></label>';
+      (en?'Day and night ambience':'Âm nền ngày và đêm')+'</span><input type="range" min="0" max="100" step="5" value="'+level+'" data-night-volume style="flex:1;min-width:80px;width:110px;min-height:38px;background:none;border:0;padding:0;accent-color:#d6aa70"><output style="min-width:42px;text-align:right">'+level+'%</output></label>';
   }
   g.document?.addEventListener?.('input',e=>{
     if(!e.target.matches?.('[data-night-volume]'))return;
@@ -152,7 +228,7 @@
     active=[];speaking=false;
     if(utterance){utterance=null;g.speechSynthesis?.cancel()}
   }
-  function reset(){cancel();setNight(false);last=null}
+  function reset(){cancel();setScene('');last=null}
   function cueKeys(v){
     if(v.phase==='lobby')return ['lobby'];
     if(v.phase==='reveal')return [v.left?'ready':'deal'];
@@ -204,7 +280,8 @@
   }
   async function play(v,force=false){
     if(!v||!on)return;
-    setNight(v.phase==='night');
+    const changed=setScene(v.phase==='night'?'night':['day','vote','verdict'].includes(v.phase)?'day':'');
+    const dawnDelay=changed&&v.phase==='day'?rooster():0;
     if(v.manual&&v.isHost)return;
     const stamp=v.code+'-'+(v.match||'')+'-'+v.phase+'-'+(v.say?.id||0);
     if(!force&&stamp===last)return;
@@ -213,6 +290,10 @@
 
     if(!v.say&&v.phase!=='lobby'){balance();return}
     speaking=true;balance();
+    if(dawnDelay){
+      await new Promise(done=>setTimeout(done,dawnDelay));
+      if(token!==generation||!on)return;
+    }
     const keys=cueKeys(v);
     if(media&&vietnamese()&&keys.every(k=>g.WWVoice?.[k]))return playMedia(keys,token);
     if(!ctx||!vietnamese()||!keys.every(k=>g.WWVoice?.[k]))return native(v,token);
@@ -224,7 +305,7 @@
         if(token!==generation)return;
         if(!result){last=null;finish(token,false);return}
       }
-      const fx=force?'':v.say?.sfx;
+      const fx=force||v.phase==='day'?'':v.say?.sfx;
       if(fx==='bell')bell();
       let at=ctx.currentTime+(fx ? .45 : .035);
       for(const buffer of buffers){
