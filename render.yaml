@@ -1,0 +1,10 @@
+services:
+  - type: web
+    name: ma-soi
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: node prepare.cjs && node --check server.js
+    autoDeployTrigger: "off"
+    startCommand: node server.js
+    healthCheckPath: /api/ping

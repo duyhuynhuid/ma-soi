@@ -1,0 +1,11 @@
+{
+  "name": "ma-soi",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "start": "node prepare.cjs && node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
