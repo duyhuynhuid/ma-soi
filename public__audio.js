@@ -70,14 +70,11 @@
     o.connect(v).connect(ctx.destination); o.start(t); o.stop(t + len);
   }
   // Sound follows public phases only. Nothing here consumes a private choice.
-  const videos={night:'GM8s7-xAbU0',day:'eX3ioEkKpH0'};
   const buffers=new Map();
-  let scene='',level=55,mix=null,crow=null,panel=null,player=null,observer=null,videoOn=false,cycle=0,ytReady=null;
-  let useYT=true;
+  let scene='',level=55,mix=null,crow=null;
   try{
     const saved=g.localStorage?.getItem('ww.nightVolume');
     if(saved!=null&&/^\d{1,3}$/.test(saved))level=Math.min(100,+saved);
-    useYT=g.localStorage?.getItem('ww.music')!=='local';
   }catch{}
   function fade(bus,target,time){
     const gain=bus.gain, now=ctx.currentTime;
@@ -85,8 +82,7 @@
   }
   function balance(){
     const gain=level/100*(speaking ? .27 : 1);
-    if(mix)fade(mix.bus,gain*(scene==='day' ? .66 : videoOn ? 0 : 1),speaking ? .09 : .4);
-    try{player?.setVolume?.(Math.round(gain*60))}catch{}
+    if(mix)fade(mix.bus,gain*(scene==='day' ? .66 : 1),speaking ? .09 : .4);
   }
   function silence(immediate=false){
     if(!mix)return;
@@ -113,7 +109,8 @@
     function start(track){
       if(!track||name!==scene||!on||!level||mix)return;
       const src=ctx.createBufferSource(),bus=ctx.createGain();
-      src.buffer=track;src.loop=true;src.loopStart=.046;src.loopEnd=Math.min(track.duration,(scene==='night'?96:64)+.046);
+      src.buffer=track;src.loop=true;src.loopStart=1105/24000; // MP3 encoder and decoder delay
+      src.loopEnd=Math.min(track.duration,src.loopStart+60);
       bus.gain.value=0;src.connect(bus);bus.connect(ctx.destination);
       src.onended=()=>{src.disconnect();bus.disconnect()};
       mix={src,bus};src.start(0,src.loopStart);balance();
@@ -130,71 +127,19 @@
     crow=src;src.onended=()=>{if(crow===src)crow=null;src.disconnect();bus.disconnect()};
     src.start();return Math.min(2100,track.duration*1000);
   }
-  function removeVideo(){
-    cycle++;observer?.disconnect();observer=null;
-    try{player?.destroy?.()}catch{}
-    player=null;videoOn=false;panel?.remove();panel=null;balance();
-  }
-  function youtube(){
-    if(g.YT?.Player)return Promise.resolve(g.YT);
-    if(!ytReady)ytReady=new Promise((ok,no)=>{
-      const script=document.createElement('script'),old=g.onYouTubeIframeAPIReady;
-      g.onYouTubeIframeAPIReady=()=>{ok(g.YT);old?.()};
-      script.onerror=no;script.src='https://www.youtube.com/iframe_api';document.head.append(script);
-    });
-    return ytReady;
-  }
-  function videoPanel(){
-    if(!scene||!level||!on||!g.document?.createElement)return;
-    const host=document.getElementById('nightLevel')||document.querySelector('.ww');
-    if(!host)return;
-    const en=document.documentElement.lang==='en',id=videos[scene],epoch=cycle;
-    panel=document.createElement('section');panel.style.cssText='width:100%;flex:none;max-width:480px;margin:0 auto;font-size:13px';
-    const line=document.createElement('div'),button=document.createElement('button');
-    button.type='button';button.style.cssText='width:100%;margin:6px 0;font-size:14px';
-    button.textContent=useYT?(en?'Use built-in audio':'Dùng âm nền có sẵn'):(en?'Play YouTube':'Phát từ YouTube');
-    button.onclick=()=>{useYT=!useYT;try{g.localStorage.setItem('ww.music',useYT?'youtube':'local')}catch{}removeVideo();videoPanel()};
-    function label(text){if(cycle===epoch)line.textContent=text}
-    const fallback=en?'Built-in audio playing':'Đang dùng âm nền có sẵn';
-    panel.append(line,button);host.append(panel);label(fallback);
-    if(!useYT||!/^https?:$/.test(location.protocol)||!navigator.onLine)return;
-    const slot=document.createElement('div');slot.style.cssText='width:100%;min-height:202px;aspect-ratio:16/9';
-    const frame=document.createElement('div');slot.append(frame);panel.append(slot);
-    let visible=false,attempted=false;
-    function local(){if(cycle!==epoch)return;videoOn=false;balance();label(fallback)}
-    function tryPlay(){
-      if(epoch!==cycle||!visible||document.hidden||!player?.playVideo||attempted)return;
-      attempted=true;balance();player.playVideo();
-    }
-    if(g.IntersectionObserver){
-      observer=new IntersectionObserver(entries=>{visible=entries[0].intersectionRatio>=.5;tryPlay()},{threshold:[0,.5]});
-      observer.observe(slot);
-    }else visible=true;
-    youtube().then(YT=>{
-      if(cycle!==epoch)return;
-      player=new YT.Player(frame,{width:'100%',height:'100%',videoId:id,
-        playerVars:{playsinline:1,controls:1,origin:location.origin,loop:1,playlist:id},
-        events:{onReady:e=>{e.target.getIframe().style.minHeight='202px';balance();tryPlay()},
-        onStateChange:e=>{
-          if(epoch!==cycle)return;
-          if(e.data===1&&!e.target.isMuted()){videoOn=true;balance();label(en?'YouTube audio':'Đang phát từ YouTube')}
-          else if(e.data!==1||e.target.isMuted())local();
-        },onAutoplayBlocked:local,onError:local}});
-    }).catch(()=>{slot.remove();local()});
-  }
   function setScene(next){
     if(next===scene)return false;
-    silence();removeVideo();if(crow){crow.stop();crow=null}
+    silence();if(crow){crow.stop();crow=null}
     scene=next;
-    if(scene){startTrack();videoPanel()}
+    if(scene)startTrack();
     return true;
   }
   function volume(value){
     if(value!==undefined&&Number.isFinite(+value)){
       level=Math.round(Math.min(100,Math.max(0,+value)));
       try{g.localStorage.setItem('ww.nightVolume',String(level))}catch{}
-      if(!level){silence();removeVideo();if(crow){crow.stop();crow=null}}
-      else{if(mix)balance();else startTrack();if(!panel)videoPanel()}
+      if(!level){silence();if(crow){crow.stop();crow=null}}
+      else{if(mix)balance();else startTrack();}
     }
     return level;
   }
