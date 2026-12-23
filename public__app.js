@@ -122,7 +122,13 @@
   function listen() {
     es?.close(); if (!me) return;
     const mine = es = new EventSource(`${base}/api/events?code=${me.code}&token=${me.token}`);
-    es.onmessage = e => { if (mine !== es) return; notice.hidden=true; seen = Date.now(); const d = JSON.parse(e.data); if (d.gone) { store.set(null); WWAudio.stop(); return home(d.gone); } if (d.v) { view = d.v; document.body.className="playing "+view.phase;saveGame(view);ui.update(view); WWAudio.play(view); } };
+    es.onmessage = e => { if (mine !== es) return; notice.hidden=true; seen = Date.now(); const d = JSON.parse(e.data); if (d.gone) { store.set(null); WWAudio.stop(); return home(d.gone); } if (d.v) { view = d.v;
+      // Keep public announcements consistent in rooms opened before the update.
+      if(view.say&&['day','verdict','end'].includes(view.phase)){
+        view.say.text=view.say.text.replace('Đêm qua không ai chết.', 'Đêm qua, cả làng đều bình an.');
+        if(view.deaths?.length)view.say.text=view.say.text.replace(/ (đã chết|bị loại)\.(?= |$)/, ' đã ra đi.');
+      }
+      document.body.className="playing "+view.phase;saveGame(view);ui.update(view); WWAudio.play(view); } };
     es.onerror = () => { if(mine!==es)return;
       mine.close();waiting(true);
       setTimeout(async()=>{if(mine===es){await probe();if(mine===es)listen()}},4000); };

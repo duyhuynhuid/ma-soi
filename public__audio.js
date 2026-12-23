@@ -81,7 +81,7 @@
     gain.cancelScheduledValues(now);gain.setTargetAtTime(target,now,time);
   }
   function balance(){
-    const gain=level/100*(speaking ? .27 : 1);
+    const gain=level/100*(speaking ? .15 : 1);
     if(mix)fade(mix.bus,gain*(scene==='day' ? .66 : 1),speaking ? .09 : .4);
   }
   function silence(immediate=false){
@@ -186,11 +186,14 @@
     const sequence=morning?['dawn']:[];
     const lost=(v.deaths||[]).map(id=>{
       const index=v.players.findIndex(p=>p.id===id);
-      const byName='name_'+v.players[index]?.name;
-      return g.WWVoice?.[byName]?byName:'seat_'+(index+1);
+      const name=v.players[index]?.name?.trim().normalize('NFC').toLocaleLowerCase('vi');
+      const byName=name && !name.includes('_') ? 'out_'+name[0].toUpperCase()+name.slice(1) : null;
+      return byName&&g.WWVoice?.[byName]?byName:'out_seat_'+(index+1);
     });
     if(lost.length){
-      if(lost.length<=6&&lost.every(k=>g.WWVoice?.[k]))sequence.push('lost',...lost);
+      // Leave time for the entire announcement before a timed verdict ends.
+      const fits=v.phase!=='verdict'||lost.reduce((n,k)=>n+(g.WWVoice?.[k]?.length||0)*.75/8000+.12,0)<11;
+      if(fits&&lost.length<=6&&lost.every(k=>g.WWVoice?.[k]))sequence.push(...lost);
       else sequence.push('look');
     }else sequence.push(morning?'safe':v.tally?.cancelled?'cancel':v.tally?.tie?'tied':'none');
     if(v.phase==='day')sequence.push('discuss');
@@ -217,7 +220,7 @@
     if(!g.speechSynthesis||!g.SpeechSynthesisUtterance){finish(token,false);return}
     const text=vietnamese()?v.say?.text||'Mời cả làng vào phòng.':v.say?englishCue(v):'Welcome. Please join the room.';
     const u=utterance=new SpeechSynthesisUtterance(text);
-    u.lang=vietnamese()?'vi-VN':'en-US';u.rate=.95;
+    u.lang=vietnamese()?'vi-VN':'en-US';u.rate=vietnamese() ? .82 : .95;
     const voice=vi()[0];if(voice)u.voice=voice;
     u.onstart=()=>{if(token===generation)status('speaking')};
     u.onend=()=>finish(token);u.onerror=()=>finish(token,false);
@@ -255,7 +258,7 @@
       let at=ctx.currentTime+(fx ? .45 : .035);
       for(const buffer of buffers){
         const src=ctx.createBufferSource();
-        src.buffer=buffer;src.playbackRate.value=.96;
+        src.buffer=buffer;src.playbackRate.value=1;
         src.connect(ctx.destination);active.push(src);
         src.start(at);at+=buffer.duration/src.playbackRate.value+.12;
       }

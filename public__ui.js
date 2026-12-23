@@ -47,7 +47,7 @@
       if (m.potions) x.push(`Bình cứu: ${m.potions.heal ? 'còn' : 'đã dùng'}. Bình độc: ${m.potions.poison ? 'còn' : 'đã dùng'}.`);
       return `<button style="--art:url(${g.ART?.[m.role]||'art/'+m.role+'.webp'})" class="hold up ${mini ? 'mini' : ''}" data-hold>${icon(m.role, '#ffe3b0')}<b>${ROLES[m.role].name}</b><span class="small">${ROLES[m.role].desc}</span>${x.length ? `<span class="small"><strong>${x.join('<br>')}</strong></span>` : ''}</button>`;
     }
-    const board = () => `<ul class="names">${v.players.map(p => `<li class="${p.alive ? '' : 'dead'} ${p.online ? '' : 'off'}"><span class="n">${v.players.indexOf(p)+1}. ${esc(p.name)}</span><small>${p.role ? (p.original&&p.original!==p.role?ROLES[p.original].name+' → ':'')+ROLES[p.role].name : !p.alive ? 'Đã chết' : p.online ? '' : 'Mất mạng'}</small></li>`).join('')}</ul>`;
+    const board = () => `<ul class="names">${v.players.map(p => `<li class="${p.alive ? '' : 'dead'} ${p.online ? '' : 'off'}"><span class="n">${v.players.indexOf(p)+1}. ${esc(p.name)}</span><small>${p.role ? (p.original&&p.original!==p.role?ROLES[p.original].name+' → ':'')+ROLES[p.role].name : !p.alive ? 'Đã ra đi' : p.online ? '' : 'Mất mạng'}</small></li>`).join('')}</ul>`;
     const hostMenu = () => v.isHost ? `<details ${open ? 'open' : ''}><summary>Chủ phòng</summary><div class="row">${v.phase === 'day' ? btn('more', 'Thêm 1 phút') : ''}${btn('stop', pend === 'stop' ? 'Chạm lần nữa để dừng' : 'Dừng ván')}</div></details>` : '';
 
     const local = pair=>pair?esc(T(pair[0],pair[1])):'';
@@ -57,7 +57,7 @@
       const title=top(name);
       if(t.spent)return title+'<p>'+T('Bạn đã dùng kỹ năng này.','Power spent.')+'</p>';
       if(t.read){
-        if(k==='pair')return title+'<p class="news">'+T('Bạn ghép đôi với ','Your partner is ')+nm(me.partner)+'</p><p>'+T('Một người chết thì cả hai cùng chết.','You die together.')+'</p>';
+        if(k==='pair')return title+'<p class="news">'+T('Bạn ghép đôi với ','Your partner is ')+nm(me.partner)+'</p><p>'+T('Nếu một người ra đi, người kia cũng ra đi.','You die together.')+'</p>';
         if(k==='identity')return title+'<p class="news">'+ROLES[me.role].name+'</p><p>'+ROLES[me.role].desc+'</p>';
         return title+'<p class="news">'+local(t.info)+'</p>';
       }
@@ -138,7 +138,7 @@
           ${customTimes}
           <div class="set"><span>Thảo luận</span>${sel('discuss',v.cfg.discuss,[30,60,90,120,180,240,300,480,600,900].map(x=>[x,x%60===0?x/60+T(' phút',' min'):x+T(' giây',' s')]))}</div>
           <div class="set"><span>${T('Thời gian bỏ phiếu','Voting time')}</span>${sel('vote',v.cfg.vote,seconds)}</div>
-          <div class="set"><span>Vai người chết</span>${sel('revealDead', v.cfg.revealDead ? 1 : 0, [[0, 'Giữ kín'], [1, 'Công bố']])}</div></div>
+          <div class="set"><span>Vai người đã ra đi</span>${sel('revealDead', v.cfg.revealDead ? 1 : 0, [[0, 'Giữ kín'], [1, 'Công bố']])}</div></div>
           ${spk()}${v.hasSpeaker ? '' : '<p class="dim small">Chưa có máy nào làm loa. Bật loa trên một máy để app đọc lời dẫn.</p>'}`}
           ${v.recovery?`<details ${open?'open':''}><summary>${T('Xem mã khôi phục riêng','Show private recovery key')}</summary><strong>${v.recovery}</strong><p>${T('Cất riêng mã này. Người có mã có thể lấy quyền và ghế của bạn.','Keep this private. The key transfers your seat and host access.')}</p></details>`:''}
           ${h ? (v.error ? `<p class="err">${esc(v.error)}</p>` : '') + btn('start', 'Chia bài', 1, v.error) : '<p class="dim">Chờ chủ phòng chia bài.</p>'}`;
@@ -159,7 +159,7 @@
         if (t.role === 'hunter') b = pickList(t.pick, p => p.id === me, p => p.id === me ? 'Bạn' : '') + btn('none', t.pick ? 'Không ngắm ai' : 'Đang không ngắm ai', 0, !t.pick);
         if(t.role==='wolf'){
           const others=v.players.filter(p=>p.alive&&p.id!==me&&!v.me.pack.includes(p.id));
-          b=`<p class="small">${T('Đồng đội · ','Pack · ')}${v.me.pack.filter(i=>v.players.some(p=>p.id===i&&p.alive)).map(nm).join(', ')||T('Chỉ mình bạn','Just you')}</p><p>${t.max===2?T('Sói Con đã chết. Chọn tối đa hai người khác nhau.','The cub fell. Choose two different victims.'):T('Chọn một người.','Choose one victim.')} · ${t.picks.length}/${t.max}</p><div class="names">${others.map(p=>{
+          b=`<p class="small">${T('Đồng đội · ','Pack · ')}${v.me.pack.filter(i=>v.players.some(p=>p.id===i&&p.alive)).map(nm).join(', ')||T('Chỉ mình bạn','Just you')}</p><p>${t.max===2?T('Sói Con đã ra đi. Chọn tối đa hai người khác nhau.','The cub fell. Choose two different victims.'):T('Chọn một người.','Choose one victim.')} · ${t.picks.length}/${t.max}</p><div class="names">${others.map(p=>{
             const names=Object.entries(t.bites).filter(([w,x])=>w!==me&&[x].flat().includes(p.id)).map(([w])=>nm(w));
             return `<button data-a="pick" data-id="${p.id}" class="${t.picks.includes(p.id)?'sel':''}"><span>${nm(p.id)}</span><small>${names.join(', ')}</small></button>`
           }).join('')}</div>`+btn('none',T('Bỏ chọn','Clear'));
@@ -176,18 +176,18 @@
       },
       day() {
         const d = v.deaths;
-        return `${top('Ngày ' + v.night)}<p class="news">${d.length ? 'Đêm qua, ' + d.map(nm).join(' và ') + ' đã chết.' : 'Đêm qua không ai chết.'}</p>
-          ${v.me && !v.me.alive ? '<p>Bạn đã chết. Đừng tiết lộ gì cho người còn sống nhé.</p>' : ''}${daytime()}${board()}<div class="grow"></div>${card(1)}
+        return `${top('Ngày ' + v.night)}<p class="news">${d.length ? 'Đêm qua, ' + d.map(nm).join(' và ') + ' đã ra đi.' : 'Đêm qua, cả làng đều bình an.'}</p>
+          ${v.me && !v.me.alive ? '<p>Bạn đã ra đi. Đừng tiết lộ gì cho người còn sống nhé.</p>' : ''}${daytime()}${board()}<div class="grow"></div>${card(1)}
           ${v.isHost ? btn('tovote', 'Bỏ phiếu ngay', 1) : ''}${hostMenu()}${o.speakerOn() || v.hasSpeaker ? '' : spk()}`;
       },
       vote() {
         const n = v.eligible??v.players.filter(p => p.alive).length, m = v.me;
         return `${top('Loại ai?')}${daytime()}<p>${v.voted.length}/${n} người đã bỏ phiếu.</p>` + (m?.alive&&!m.frozen ? pickList(m.vote, p => p.id === m.id, p => p.id === m.id ? 'Bạn' : '', 'vote')
-          + `<button data-a="vote" data-id="skip" class="${m.vote === 'skip' ? 'main' : ''}">Bỏ phiếu trắng</button><p class="small dim">Đổi được cho đến khi hết giờ. Phiếu của từng người sẽ công khai sau khi đếm.</p>` : m?.alive?'<p>'+T('Bạn mất quyền bỏ phiếu hôm nay.','You cannot vote today.')+'</p>':'<p class="news">Bạn đã chết nên không bỏ phiếu.</p>');
+          + `<button data-a="vote" data-id="skip" class="${m.vote === 'skip' ? 'main' : ''}">Bỏ phiếu trắng</button><p class="small dim">Đổi được cho đến khi hết giờ. Phiếu của từng người sẽ công khai sau khi đếm.</p>` : m?.alive?'<p>'+T('Bạn mất quyền bỏ phiếu hôm nay.','You cannot vote today.')+'</p>':'<p class="news">Bạn đã ra đi nên không bỏ phiếu.</p>');
       },
       verdict() {
         const t = v.tally;
-        return `${top(t.cancelled?T('Đã hủy bỏ phiếu','Vote cancelled'):t.out ? nm(t.out)+' bị loại':'Không ai bị loại')}${v.deaths.filter(i=>i!==t.out).map(i=>`<p>${nm(i)} chết theo.</p>`).join('')}${t.tie?'<p>Số phiếu bằng nhau.</p>':''}
+        return `${top(t.cancelled?T('Đã hủy bỏ phiếu','Vote cancelled'):t.out ? nm(t.out)+' đã ra đi':'Không ai bị loại')}${v.deaths.filter(i=>i!==t.out).map(i=>`<p>${nm(i)} cũng ra đi.</p>`).join('')}${t.tie?'<p>Số phiếu bằng nhau.</p>':''}
           ${tally(t.votes)}<div class="grow"></div><p>${v.extraVote?T('Chuẩn bị bỏ phiếu lần hai.','A second ballot follows.'):'Đêm sắp xuống. Cầm máy lên và chuẩn bị nhắm mắt.'}</p>`;
       },
       end() {
@@ -195,7 +195,7 @@
         const L = g.historyText?g.historyText(v):v.log.map(x => {
           if (x.t === 'day') return `<p><strong>Ngày ${x.n}.</strong> ${x.out ? nm(x.out) + ' bị loại.' : 'Không ai bị loại.'}${x.shot ? ` Thợ Săn kéo theo ${nm(x.shot)}.` : ''}</p>`;
           const s = [x.guard && 'Bảo Vệ che ' + nm(x.guard), x.target && 'Thợ Săn ngắm ' + nm(x.target), x.bite ? 'Sói cắn ' + nm(x.bite) : 'Sói không cắn ai', x.check && 'Tiên Tri soi ' + nm(x.check), x.heal && 'Phù Thủy cứu ' + nm(x.bite), x.poison && 'Phù Thủy đầu độc ' + nm(x.poison)].filter(Boolean);
-          return `<p><strong>Đêm ${x.n}.</strong> ${s.join('. ')}. ${x.dead.length ? 'Chết: ' + x.dead.map(nm).join(', ') + (x.shot ? ` (${nm(x.shot)} vì Thợ Săn)` : '') : 'Không ai chết'}.</p>`;
+          return `<p><strong>Đêm ${x.n}.</strong> ${s.join('. ')}. ${x.dead.length ? 'Đã ra đi: ' + x.dead.map(nm).join(', ') + (x.shot ? ` (${nm(x.shot)} vì Thợ Săn)` : '') : 'Cả làng bình an'}.</p>`;
         }).join('');
         return `<h1>${W}</h1>${v.winners?.length?'<p>'+v.winners.map(nm).join(', ')+'</p>':''}${board()}<h2>Diễn biến</h2><div class="logs">${L}</div><div class="grow"></div>${v.isHost ? btn('again', 'Chơi ván mới', 1) : '<p class="dim">Chờ chủ phòng mở ván mới.</p>'}${o.leave?btn('leave',T('Về trang chủ','Home')):''}`;
       },

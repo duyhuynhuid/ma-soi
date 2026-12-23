@@ -4,7 +4,7 @@
   const ROLES = {
     wolf: { name: 'Ma Sói', team: 'wolf', desc: 'Mỗi đêm cùng đồng bọn chọn một người để cắn.' },
     guard: { name: 'Bảo Vệ', team: 'village', desc: 'Mỗi đêm che một người khỏi Sói cắn. Không che cùng một người hai đêm liền.' },
-    hunter: { name: 'Thợ Săn', team: 'village', desc: 'Mỗi đêm ngắm một người. Khi bạn chết, người đang bị ngắm chết theo.' },
+    hunter: { name: 'Thợ Săn', team: 'village', desc: 'Mỗi đêm ngắm một người. Khi bạn ra đi, người đang bị ngắm cũng ra đi.' },
     seer: { name: 'Tiên Tri', team: 'village', desc: 'Mỗi đêm soi một người để biết họ có phải Sói không.' },
     witch: { name: 'Phù Thủy', team: 'village', desc: 'Có một bình cứu và một bình độc, mỗi bình dùng một lần cả ván.' },
     villager: { name: 'Dân Làng', team: 'village', desc: 'Không có chức năng ban đêm. Ban ngày hãy tìm ra Sói.' },
@@ -218,7 +218,7 @@
     const a=r.act,id=b.id||null,t=panel(r,p);
     if(t.spent||t.read)fail('Không còn thao tác.');
     if(id&&typeof id!=='string')fail('Ghế không hợp lệ.');
-    if(k!=='r23'&&id&&!isAlive(r,id))fail('Người này đã chết.');
+    if(k!=='r23'&&id&&!isAlive(r,id))fail('Người này đã ra đi.');
     if(k==='guard'){if(id&&id===r.lastGuard)fail('Đêm trước bạn đã che người này.');a.guard=id;return}
     if(k==='hunter'){if(id===p.id)fail('Không thể tự ngắm.');r.target=id;a.aimed=true;return}
     if(k==='wolf'&&p.role!=='r11'){
@@ -371,7 +371,7 @@
     if(!isAlive(r,r.delayed))r.delayed=null;
     r.lastGuard=a.guard;r.deaths=dead;r.previousOut=null;
     r.log.push({t:'night',n:r.night,guard:a.guard,target:r.target,bite:a.bite,victims:a.victims,check:a.check,heal:a.heal,poison:a.poison,dead,shot,converted,delayed:r.delayed,events:a.events,pair:r.night===1?r.pair:[]});
-    const news='Trời sáng rồi, mọi người mở mắt. '+(dead.length?'Đêm qua, '+playerNames(r,dead)+' đã chết.':'Đêm qua không ai chết.');
+    const news='Trời sáng rồi, mọi người mở mắt. '+(dead.length?'Đêm qua, '+playerNames(r,dead)+' đã ra đi.':'Đêm qua, cả làng đều bình an.');
     if(finish(r,now,news))return;
     go(r,'day',r.cfg.discuss,now);say(r,news+' Cả làng bắt đầu thảo luận.','bell');
   }
@@ -414,7 +414,7 @@
     r.previousOut=out;
     if(out&&faction(P(r,out))==='village')for(const p of alive(r))if(p.role==='r42'&&r.votes[p.id]===out)p.frozen=r.night+1;
     const {dead,shot}=kill(r,out?[out]:[]);r.deaths=dead;r.tally.shot=shot;
-    const news=r.skipVote?'Lượt bỏ phiếu đã bị hủy.':dead.length?playerNames(r,dead)+' bị loại.':'Không ai bị loại.';
+    const news=r.skipVote?'Lượt bỏ phiếu đã bị hủy.':dead.length?playerNames(r,dead)+' đã ra đi.':'Không ai bị loại.';
     r.log.push({t:'day',n:r.night,votes:r.tally.votes,weights,out,shot,dead,cancelled:r.skipVote});
     r.skipVote=false;
     if(finish(r,now,news,out))return;
@@ -506,7 +506,7 @@
         me.used=true;return;
       }
       case 'vote':
-        at('vote'); if (!eligible(r,me)) fail('Bạn đã chết nên không được bỏ phiếu.');
+        at('vote'); if (!eligible(r,me)) fail('Bạn đã ra đi nên không được bỏ phiếu.');
         if (a.id !== 'skip' && (!isAlive(r, a.id) || a.id === id)) fail('Không chọn được người này.');
         r.votes[id] = a.id;
         if (alive(r).every(p => !eligible(r,p)||r.votes[p.id])) r.endsAt = Math.min(r.endsAt, now + 2500);

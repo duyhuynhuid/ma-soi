@@ -38,15 +38,15 @@ Bình cứu đã dùng, bạn không còn thấy ai bị cắn.|Cure spent. Vict
 Bình độc đã dùng.|Poison spent.
 chạm lại tên để thôi|tap again to cancel
 chọn người nếu muốn dùng|choose a target to use it
-Đêm qua không ai chết.|Nobody died last night.
-Bạn đã chết. Đừng tiết lộ gì cho người còn sống nhé.|You are out. Keep silent.
-Bạn đã chết nên không bỏ phiếu.|You are out and cannot vote.
+Đêm qua, cả làng đều bình an.|Nobody died last night.
+Bạn đã ra đi. Đừng tiết lộ gì cho người còn sống nhé.|You are out. Keep silent.
+Bạn đã ra đi nên không bỏ phiếu.|You are out and cannot vote.
 Đổi được cho đến khi hết giờ. Phiếu của từng người sẽ công khai sau khi đếm.|Change your vote before time runs out. Votes are revealed after counting.
 Đêm sắp xuống. Cầm máy lên và chuẩn bị nhắm mắt.|Night approaches. Hold your phone and get ready to close your eyes.
 Chờ chủ phòng mở ván mới.|Waiting for a new game.
 Bạn là Sói duy nhất.|You are the only wolf.
 Úp máy xuống trước mặt|Put your phone face down
-Vai người chết|Roles of the dead
+Vai người đã ra đi|Roles of the dead
 Thời gian mỗi vai|Turn length
 Thêm 1 phút|Add one minute
 Số phiếu bằng nhau.|Tied vote.
@@ -87,13 +87,14 @@ Bình độc|Poison
 đã dùng|spent
 còn|available
 Loại ai?|Vote someone out
-Đã chết|Dead
+Đã ra đi|Out
+đã ra đi|eliminated
 Chơi ván mới|Play again
 Diễn biến|Game history
 bị loại|eliminated
-chết theo.|also died.
+cũng ra đi.|also died.
 Đêm qua, |Last night, 
- đã chết.| died.
+ đã ra đi.| died.
  và | and 
 Ngày |Day 
 Đêm |Night 
