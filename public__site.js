@@ -87,11 +87,13 @@ function portal(root,enter,msg){
  root.oninput=e=>{let x=e.target;if(x.id==='name')name=x.value;if(x.id==='mode'){manual=x.value==='manual';$('#nameLabel').hidden=manual;$('#name').required=!manual;$('#capacity').min=manual?5:3}
  if(x.id==='deck')deck=+x.value
  if($('#grid')){filter=$('#team').value;set=$('#set').value;search=$('#search').value;$('#grid').innerHTML=grid()}}
+ let entering=false;
  async function submit(speaker){
+ if(entering)return;entering=true
  const path=$('#key')?'recover':$('#code')?'join':'create'
- $('#go').disabled=true
+ const submitButton=$('#go'),message=$('#msg');submitButton.disabled=true;message.textContent=''
  try{await enter(path,{name:$('#name')?.value,code:$('#code')?.value.trim().toUpperCase(),key:$('#key')?.value,manual:path==='create'&&manual,capacity:+$('#capacity')?.value,deck,speaker});window.onhashchange=null}
- catch(e){$('#msg').textContent=e.message;$('#go').disabled=false}
+ catch(e){message.textContent=e.message;submitButton.disabled=false}finally{entering=false}
  }
  root.onsubmit=e=>{e.preventDefault();submit(false)}
  window.onhashchange=render;render()

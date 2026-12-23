@@ -80,8 +80,30 @@ function events(req, res, q) {
   R.conns.get(id).add(res); const p = person(R, id); if (p) p.online = true; push(R);
   req.on('close', () => { const s = R.conns.get(id); if (!s) return; s.delete(res); setTimeout(() => { if (!s.size && p && R.conns.get(id) === s) { p.online = false; push(R); } }, 4000); });
 }
+// Retry lobby submissions without duplicating a room or a seat after a lost response.
+const entries=new Map();
+setInterval(()=>{for(const [id,item] of entries)if(item.expires<Date.now())entries.delete(id)},30000).unref();
+function submitOnce(f,b){
+  if(![API.create,API.join,API.recover].includes(f)||typeof b?.requestId!=='string'||!/^[a-f0-9]{40}$/.test(b.requestId))return f(b);
+  const old=entries.get(b.requestId);
+  if(old){
+    if(old.f!==f||old.payload!==JSON.stringify(b))bad('Yêu cầu không khớp.',409);
+    return old.value;
+  }
+  const value=f(b);
+  entries.set(b.requestId,{value,f,payload:JSON.stringify(b),expires:Date.now()+300000});
+  return value;
+}
 const server = http.createServer((req, res) => {
   const u = new URL(req.url, 'http://x'), send = (c, o) => { res.writeHead(c, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(o)); };
+  if(u.pathname.startsWith('/api/')&&req.headers.origin==='https://langmasoi.onrender.com'){
+    res.setHeader('Access-Control-Allow-Origin',req.headers.origin);
+    res.setHeader('Vary','Origin');
+    if(req.method==='OPTIONS'){
+      res.writeHead(204,{'Access-Control-Allow-Methods':'GET, POST, OPTIONS','Access-Control-Allow-Headers':'Content-Type, Cache-Control, Pragma, Last-Event-ID','Access-Control-Max-Age':'600'});
+      return res.end();
+    }
+  }
   if(u.pathname==='/api/local' && ['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress))return send(200,{origin:lan?'http://'+lan.address+':'+PORT:''});
   if (u.pathname === '/api/ping') return send(200, {});
   if (u.pathname === '/api/events') return events(req, res, u.searchParams);
@@ -90,7 +112,7 @@ const server = http.createServer((req, res) => {
     if (!f || req.method !== 'POST') return send(404, { error: 'Không có.' });
     let s = ''; req.setEncoding('utf8');
     req.on('data', d => { s += d; if (s.length > 4000) req.destroy(); });
-    req.on('end', () => { try { send(200, f(JSON.parse(s)) || {}); } catch (e) { if (!e.user && !(e instanceof SyntaxError)) console.error(e); send(e.code || 400, { error: e.user ? e.message : 'Có lỗi, thử lại nhé.' }); } });
+    req.on('end', () => { try { send(200, submitOnce(f,JSON.parse(s)) || {}); } catch (e) { if (!e.user && !(e instanceof SyntaxError)) console.error(e); send(e.code || 400, { error: e.user ? e.message : 'Có lỗi, thử lại nhé.' }); } });
     return;
   }
   const f = u.pathname === '/' ? '/index.html' : u.pathname;
