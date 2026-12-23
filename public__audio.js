@@ -1,6 +1,6 @@
 /* Giọng Việt đóng gói sẵn, dự phòng bằng giọng trình duyệt. */
 (function (g) {
-  let ctx, wind, on = false, last = 0;
+  let ctx, on = false, last = 0;
   const vi = () => g.speechSynthesis?.getVoices().filter(v => v.lang.startsWith(document.documentElement.lang)) || [];
   g.speechSynthesis?.getVoices();
   let media=null;
@@ -48,17 +48,16 @@
   }
   function unlock() { // phải gọi từ một cú chạm, trình duyệt mới cho phát tiếng
     on = true;
-    if(media)return;
+    try{if(g.navigator?.audioSession)g.navigator.audioSession.type='playback'}catch{}
     const AC = g.AudioContext || g.webkitAudioContext;
     if (AC && !ctx) {
-      ctx = new AC();
-      const b = ctx.createBuffer(1, ctx.sampleRate * 6, ctx.sampleRate), d = b.getChannelData(0); let x = 0;
-      for (let i = 0; i < d.length; i++) { x = x * .985 + (Math.random() * 2 - 1) * .1; d[i] = x; }
-      const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), l = ctx.createOscillator(), lg = ctx.createGain();
-      wind = ctx.createGain(); wind.gain.value = 0; s.buffer = b; s.loop = true; f.type = 'bandpass'; f.frequency.value = 520; f.Q.value = .7;
-      l.frequency.value = .13; lg.gain.value = 240; l.connect(lg).connect(f.frequency); s.connect(f).connect(wind).connect(ctx.destination); s.start(); l.start();
+      try{ctx = new AC()}catch{return}
     }
-    ctx?.resume().catch(()=>status('error'));
+    if(level&&ctx&&!track&&!loading){
+      // Preload on the speaker only, before the first night.
+      loadTrack();
+    }
+    ctx?.resume().catch(()=>{if(!media)status('error')});
     if(ctx){
       const pulse=ctx.createBufferSource();
       pulse.buffer=ctx.createBuffer(1,1,ctx.sampleRate);pulse.connect(ctx.destination);pulse.start();
@@ -70,7 +69,73 @@
     v.gain.setValueAtTime(.0001, t); v.gain.exponentialRampToValueAtTime(vol, t + Math.min(.4, len * .1)); v.gain.exponentialRampToValueAtTime(.0001, t + len);
     o.connect(v).connect(ctx.destination); o.start(t); o.stop(t + len);
   }
-  const howl = () => { tone('triangle', [[0, 230], [.7, 520], [1.9, 490], [3, 260]], .10, 3); };
+  // The soundscape has its own clock. It never follows role changes or player actions.
+  let night=false, level=55, track=null, loading=null, mix=null;
+  try{
+    const saved=g.localStorage?.getItem('ww.nightVolume');
+    if(saved!=null&&/^\d{1,3}$/.test(saved))level=Math.min(100,+saved);
+  }catch{}
+  function fade(bus,target,time){
+    const gain=bus.gain, now=ctx.currentTime;
+    gain.cancelScheduledValues(now);
+    gain.setTargetAtTime(target,now,time);
+  }
+  function balance(){
+    if(mix)fade(mix.bus,level/100*(speaking ? .32 : 1),speaking ? .09 : .4);
+  }
+  function silence(immediate=false){
+    if(!mix)return;
+    const {src,bus}=mix;mix=null;
+    if(immediate){bus.gain.cancelScheduledValues(ctx.currentTime);bus.gain.value=0}
+    else fade(bus,0,.18);
+    src.stop(ctx.currentTime+(immediate?0:1.15));
+  }
+  function loadTrack(){
+      if(!loading)loading=(async()=>{
+        const res=await fetch(g.WWNightURL||'/night.mp3');
+        if(!res.ok)throw Error('Night audio unavailable');
+        track=await ctx.decodeAudioData(await res.arrayBuffer());
+        startTrack();
+      })().catch(()=>{loading=null;if(night&&on)status('music-error')});
+  }
+  function startTrack(){
+    if(!ctx||!on||!night||!level||mix)return;
+    if(!track){loadTrack();return}
+    const src=ctx.createBufferSource(), bus=ctx.createGain();
+    src.buffer=track;src.loop=true;
+    src.loopStart=.046;src.loopEnd=Math.min(track.duration,96.046);
+    bus.gain.value=0;
+    src.connect(bus);bus.connect(ctx.destination);
+    src.onended=()=>{src.disconnect();bus.disconnect()};
+    mix={src,bus};src.start(0,src.loopStart);balance();
+  }
+  function setNight(value){
+    if(value===night)return;
+    night=value;
+    if(night)startTrack();else silence();
+  }
+  function volume(value){
+    if(value!==undefined&&Number.isFinite(+value)){
+      level=Math.round(Math.min(100,Math.max(0,+value)));
+      try{g.localStorage.setItem('ww.nightVolume',String(level))}catch{}
+      if(!level)silence();else if(mix)balance();else startTrack();
+    }
+    return level;
+  }
+  function volumeControl(en){
+    return '<label style="display:flex;align-items:center;gap:10px;font-size:14px;min-height:42px;flex-wrap:wrap"><span>'+
+      (en?'Night ambience':'Âm nền ban đêm')+'</span><input type="range" min="0" max="100" step="5" value="'+level+'" data-night-volume style="flex:1;min-width:80px;width:110px;min-height:38px;background:none;border:0;padding:0;accent-color:#d6aa70"><output style="min-width:42px;text-align:right">'+level+'%</output></label>';
+  }
+  g.document?.addEventListener?.('input',e=>{
+    if(!e.target.matches?.('[data-night-volume]'))return;
+    e.target.nextElementSibling.textContent=volume(e.target.value)+'%';
+    if(on&&ctx&&ctx.state!=='running')ctx.resume().catch(()=>{});
+  });
+  function resumeNight(){
+    if(on&&ctx&&ctx.state!=='running')ctx.resume().catch(()=>{});
+  }
+  g.document?.addEventListener?.('visibilitychange',()=>{if(!document.hidden)resumeNight()});
+  g.document?.addEventListener?.('touchend',resumeNight,{passive:true});
   const bell = () => { [523, 1046, 1571].forEach((h, i) => tone('sine', [[0, h], [2, h]], .08 / (i + 1), 2.2)); };
   // Only public cues may reach the speaker. Never speak a player's private view.
   let generation=0, active=[], utterance=null, speaking=false, timer=0;
@@ -87,7 +152,7 @@
     active=[];speaking=false;
     if(utterance){utterance=null;g.speechSynthesis?.cancel()}
   }
-  function reset(){cancel();last=null}
+  function reset(){cancel();setNight(false);last=null}
   function cueKeys(v){
     if(v.phase==='lobby')return ['lobby'];
     if(v.phase==='reveal')return [v.left?'ready':'deal'];
@@ -124,7 +189,7 @@
   }
   function finish(token,ok=true){
     if(token!==generation)return;
-    speaking=false;active=[];utterance=null;
+    speaking=false;active=[];utterance=null;balance();
     status(ok?'ready':'error');
   }
   function native(v,token){
@@ -138,14 +203,16 @@
     g.speechSynthesis.resume();g.speechSynthesis.speak(u);
   }
   async function play(v,force=false){
-    if(!v||!on||v.manual&&v.isHost)return;
+    if(!v||!on)return;
+    setNight(v.phase==='night');
+    if(v.manual&&v.isHost)return;
     const stamp=v.code+'-'+(v.match||'')+'-'+v.phase+'-'+(v.say?.id||0);
     if(!force&&stamp===last)return;
     cancel();last=stamp;
     const token=generation;
-    if(wind)wind.gain.setTargetAtTime(v.phase==='night' ? .13 : 0,ctx.currentTime,.25);
-    if(!v.say&&v.phase!=='lobby')return;
-    speaking=true;
+
+    if(!v.say&&v.phase!=='lobby'){balance();return}
+    speaking=true;balance();
     const keys=cueKeys(v);
     if(media&&vietnamese()&&keys.every(k=>g.WWVoice?.[k]))return playMedia(keys,token);
     if(!ctx||!vietnamese()||!keys.every(k=>g.WWVoice?.[k]))return native(v,token);
@@ -158,7 +225,7 @@
         if(!result){last=null;finish(token,false);return}
       }
       const fx=force?'':v.say?.sfx;
-      if(fx==='howl')howl();if(fx==='bell')bell();
+      if(fx==='bell')bell();
       let at=ctx.currentTime+(fx ? .45 : .035);
       for(const buffer of buffers){
         const src=ctx.createBufferSource();
@@ -171,12 +238,12 @@
     }catch(err){if(token===generation&&on)native(v,token)}
   }
   function stop(){
-    on=false;reset();
-    if(wind){wind.gain.cancelScheduledValues(ctx.currentTime);wind.gain.value=0}
+    on=false;silence(true);reset();
+
     status('off');
   }
   function replay(v){unlock();return play(v,true)}
-  function busy(){return on&&speaking&&(!ctx||ctx.state==='running')}
-  g.WWAudio={useMedia,unlock,play,replay,stop,reset,busy,isOn:()=>on,hasVoice:()=>!!(vietnamese()&&g.WWVoice&&(media||ctx))||vi().length>0,cueKeys};
+  function busy(){return on&&speaking&&(!!media||!ctx||ctx.state==='running')}
+  g.WWAudio={volume,volumeControl,useMedia,unlock,play,replay,stop,reset,busy,isOn:()=>on,hasVoice:()=>!!(vietnamese()&&g.WWVoice&&(media||ctx))||vi().length>0,cueKeys};
 })(globalThis);
 

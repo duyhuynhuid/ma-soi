@@ -224,6 +224,10 @@
         else if(v.isHost&&!v.hasSpeaker&&v.phase!=='day')h+=spk();
       }
       if(g.translateUI)h=g.translateUI(h,v);
+      if(o.replay&&v.manual&&v.isHost&&v.phase!=='end')
+        h+=btn('speaker',o.speakerOn()?T('Tắt âm nền','Turn ambience off'):T('Bật âm nền ban đêm','Turn night ambience on'));
+      if(o.replay&&o.speakerOn()&&v.phase!=='end'&&g.WWAudio?.volumeControl)
+        h+=g.WWAudio.volumeControl(document.documentElement.lang==='en');
       if (h !== html) {
         const pos=root.querySelector('.extraList')?.scrollTop||0;
         html=h;body.innerHTML=h;

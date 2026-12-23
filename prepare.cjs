@@ -1,6 +1,7 @@
 // Restore the public directory tree from the browser upload.
 const fs=require('node:fs'),path=require('node:path');
 const files={
+  "public__night.mp3": "public/night.mp3",
   "public__ui.js": "public/ui.js",
   "public__index.html": "public/index.html",
   "public__qrcode.js": "public/qrcode.js",
