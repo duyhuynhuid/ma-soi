@@ -44,7 +44,7 @@
     return {
       code, hostId: null, players: [], speakers: [], phase: 'lobby', endsAt: 0, night: 0, log: [], sayId: 0, say: null,
       roles: suggest(MIN), autoRoles: true,
-      cfg: { lovers:true, discuss: 180, vote: 30, revealDead: false, pace:20, secs: {} },
+      cfg: { lovers:true, discuss: 300, vote: 30, revealDead: false, pace:20, secs: {} },
     };
   }
   const P = (r, id) => r.players.find(p => p.id === id);
@@ -378,7 +378,10 @@
     r.log.push({t:'night',n:r.night,guard:a.guard,target:r.target,bite:a.bite,victims:a.victims,check:a.check,heal:a.heal,poison:a.poison,dead,shot,converted,delayed:r.delayed,events:a.events,pair:r.night===1?r.pair:[]});
     const news='Trời sáng rồi, mọi người mở mắt. '+(dead.length?'Đêm qua, '+playerNames(r,dead)+' đã ra đi.':'Đêm qua, cả làng đều bình an.');
     if(finish(r,now,news))return;
-    go(r,'day',r.cfg.discuss,now);say(r,news+' Cả làng bắt đầu thảo luận.','bell');
+    go(r,'day',r.cfg.discuss,now);
+    r.minuteAnnounced=r.cfg.discuss===60;
+    say(r,news+' Cả làng bắt đầu thảo luận.'+(r.minuteAnnounced?' Thời gian thảo luận còn 1 phút.':''),'bell');
+    if(r.minuteAnnounced)r.say.oneMinuteStart=true;
   }
   function finish(r,now,pre,out){
     const live=alive(r),wolves=live.filter(isWolf),couple=live.filter(p=>r.pair.includes(p.id));
@@ -404,7 +407,7 @@
   }
   const eligible=(r,p)=>p.alive&&p.frozen!==r.night;
   function openVote(r,now){
-    r.votes={};go(r,'vote',r.cfg.vote,now);
+    r.votes={};r.voteAnnounced=false;go(r,'vote',r.cfg.vote,now);
     say(r,r.repeat?'Mời cả làng bỏ phiếu lần hai.':'Mời mọi người bỏ phiếu trên điện thoại.','bell')
   }
   function closeVote(r,now){
@@ -430,6 +433,17 @@
     if(now<r.endsAt){
       // Public cue at the same instant for every room member, regardless of picks.
       const s=r.step,left=r.endsAt-now;
+      if(!r.manual&&r.phase==='day'&&!r.minuteAnnounced&&left<=60000&&left>57000){
+        r.minuteAnnounced=true;
+        say(r,'Thời gian thảo luận còn 1 phút.');
+        r.say.reminder='minute';return true;
+      }
+      if(!r.manual&&r.phase==='vote'&&!r.voteAnnounced&&!r.skipVote&&left<=5000&&left>3500
+        &&alive(r).some(p=>eligible(r,p)&&!r.votes[p.id])){
+        r.voteAnnounced=true;
+        say(r,'Còn 5 giây. Cả làng im lặng, tập trung bỏ phiếu.');
+        r.say.reminder='lastVote';return true;
+      }
       if(!r.manual&&r.phase==='night'&&s?.k==='turn'&&!s.alert&&
           !['identity','pair'].includes(s.role)&&left<=10000&&left>8000){
         s.alert='warn';say(r,roleName(s.role)+' còn 10 giây.');return true;
@@ -513,7 +527,10 @@
         at('reveal');me.seen=true;
         return;
       case 'night': needHost(); at('reveal'); return beginNight(r, now);
-      case 'more': needHost(); at('day'); r.endsAt += 60000; return;
+      case 'more': needHost(); at('day'); r.endsAt += 60000; r.minuteAnnounced=false;
+        if(r.say?.reminder==='minute')r.say={id:r.say.id,text:'Cả làng tiếp tục thảo luận.',extended:true};
+        else if(r.say?.oneMinuteStart){delete r.say.oneMinuteStart;r.say.text=r.say.text.replace(' Thời gian thảo luận còn 1 phút.','')}
+        return;
       case 'tovote': needHost(); at('day'); return openVote(r, now);
       case 'again': needHost(); if (r.phase !== 'end') fail('Ván chưa kết thúc.'); return toLobby(r);
       case 'stop': needHost(); if (r.phase === 'night') fail('Chờ trời sáng rồi hãy dừng ván.'); return toLobby(r);
@@ -529,7 +546,7 @@
         at('vote'); if (!eligible(r,me)) fail('Bạn đã ra đi nên không được bỏ phiếu.');
         if (a.id !== 'skip' && (!isAlive(r, a.id) || a.id === id)) fail('Không chọn được người này.');
         r.votes[id] = a.id;
-        if (alive(r).every(p => !eligible(r,p)||r.votes[p.id])) r.endsAt = Math.min(r.endsAt, now + 2500);
+        if (!r.voteAnnounced && alive(r).every(p => !eligible(r,p)||r.votes[p.id])) r.endsAt = Math.min(r.endsAt, now + 2500);
         return;
       case 'pick':
         if(r.phase!=='night'||r.step?.k!=='turn'||now>=r.endsAt)fail('Đã hết lượt hành động.');

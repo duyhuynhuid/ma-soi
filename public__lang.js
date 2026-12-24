@@ -1,4 +1,8 @@
 function englishCue(v){
+ if(v.say?.reminder==='minute')return 'One minute left for discussion.'
+ if(v.say?.reminder==='lastVote')return 'Five seconds left. Quiet please, finish voting.'
+ if(v.say?.extended)return 'Continue the discussion.'
+
  const names=(v.deaths||[]).map(id=>v.players.find(x=>x.id===id)?.name).join(' and ')
  const outcome=names?names+' eliminated.':'No eliminations.'
  if(v.phase==='night'){
@@ -11,7 +15,7 @@ function englishCue(v){
  if(k==='close')return r+', hide your phone and close your eyes.'
  return r+', wake up. '+({identity:'Check your own role privately.',pair:'Check your own phone for a partner.',answer:'Answer if asked.',r0:'Choose two lovers.',wolf:'Choose victims together.',guard:'Who will you protect?',hunter:'Keep your target or choose another.',seer:'Who will you inspect?',witch:'Will you use a potion?'}[role]||'')
  }
- return ({reveal:v.left?'Everyone is ready. Close your eyes soon.':'Cards dealt. Hold to see your role, release and confirm.',day:'Open your eyes. '+outcome+' Discuss your suspicions.',vote:'Time to vote on your phones.',verdict:outcome,end:(v.say?.sfx==='bell'?'Open your eyes. ':'')+outcome+' '+winText(v.winner)})[v.phase]||''
+ return ({reveal:v.left?'Everyone is ready. Close your eyes soon.':'Cards dealt. Hold to see your role, release and confirm.',day:'Open your eyes. '+outcome+(v.say?.oneMinuteStart?' One minute left for discussion.':' Discuss your suspicions.'),vote:'Time to vote on your phones.',verdict:outcome,end:(v.say?.sfx==='bell'?'Open your eyes. ':'')+outcome+' '+winText(v.winner)})[v.phase]||''
 }
 const words=`Chưa có máy nào làm loa. Bật loa trên một máy để app đọc lời dẫn.|Enable a speaker on one device for narration.
 Đang làm loa. Chạm để tắt|Speaker on · Tap to mute

@@ -182,6 +182,9 @@
       if(k==='turn'&&alert)return [alert+'_'+role];
       return [role?k+'_'+role:k];
     }
+    if(v.phase==='day'&&v.say?.reminder==='minute')return ['minute'];
+    if(v.phase==='day'&&v.say?.extended)return ['discuss'];
+    if(v.phase==='vote'&&v.say?.reminder==='lastVote')return ['lastVote'];
     if(v.phase==='vote')return [v.repeat?'repeat':'vote'];
     const morning=v.phase==='day'||(v.phase==='end'&&v.say?.text?.startsWith('Trời sáng'));
     const sequence=morning?['dawn']:[];
@@ -197,7 +200,7 @@
       if(fits&&lost.length<=6&&lost.every(k=>g.WWVoice?.[k]))sequence.push(...lost);
       else sequence.push('look');
     }else sequence.push(morning?'safe':v.tally?.cancelled?'cancel':v.tally?.tie?'tied':'none');
-    if(v.phase==='day')sequence.push('discuss');
+    if(v.phase==='day')sequence.push(v.say?.oneMinuteStart?'minute':'discuss');
     if(v.phase==='end')sequence.push('win_'+v.winner);
     return sequence;
   }
@@ -230,13 +233,14 @@
   async function play(v,force=false){
     if(!v||!on)return;
     const changed=setScene(v.phase==='night'?'night':['day','vote','verdict'].includes(v.phase)?'day':'');
-    const dawnDelay=changed&&v.phase==='day'?rooster():0;
+    const dawnDelay=changed&&v.phase==='day'&&!v.say?.reminder&&!v.say?.extended?rooster():0;
     if(v.manual&&v.isHost)return;
     const stamp=v.code+'-'+(v.match||'')+'-'+v.phase+'-'+(v.say?.id||0);
     if(!force&&stamp===last)return;
     cancel();last=stamp;
     const token=generation;
 
+    if(!force&&v.say?.reminder&&v.left<(v.phase==='day'?57000:3400)){balance();return}
     if(!v.say&&v.phase!=='lobby'){balance();return}
     speaking=true;balance();
     if(dawnDelay){
