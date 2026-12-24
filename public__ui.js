@@ -35,9 +35,24 @@
     const pickList = (sel, ban, note, act = 'pick') => `<div class="names">${v.players.filter(p => p.alive).map(p => {
       const no = ban(p); return `<button data-a="${act}" data-id="${esc(p.id)}" class="${sel === p.id ? 'sel' : ''}" aria-pressed="${sel === p.id}" ${no ? 'disabled' : ''}><span class="n">${esc(p.name)}</span><small>${note?.(p) || ''}</small></button>`; }).join('')}</div>`;
 
-    function card(mini) {
+    // Keep the daytime trigger mounted and stationary throughout a hold.
+    const peek=document.createElement('div');
+    peek.className='dayPeek';peek.hidden=true;root.append(peek);
+    let peekHTML='';
+    function closePeek(){
+      peek.hidden=true;
+      if(peekHTML){peek.replaceChildren();peekHTML=''}
+    }
+    function showPeek(){
+      if(!holding||!v.me?.role||!(v.phase==='day'||(v.manual&&v.phase==='verdict')))return closePeek();
+      let content=card(true,true);
+      if(g.translateUI)content=g.translateUI(content,v);
+      if(peekHTML!==content){peek.innerHTML=content;peekHTML=content}
+      peek.hidden=false;
+    }
+    function card(mini,preview=false) {
       const m = v.me; if (!m?.role) return '';
-      if (!holding) return `<button class="hold ${mini ? 'mini' : ''}" data-hold>${mini ? '' : icon('back', '#8f1610')}<span>Nhấn giữ để xem vai của bạn</span></button>`;
+      if (!holding || (mini&&!preview)) return `<button class="hold ${mini ? 'mini' : ''}" data-hold>${mini ? '' : icon('back', '#8f1610')}<span>Nhấn giữ để xem vai của bạn</span></button>`;
       const x = [];
       if(m.partner)x.push(T('Người yêu · ','Partner · ')+nm(m.partner)+(m.mixed?T(' · Hai bạn cần sống sót cuối cùng.',' · Be the last two alive.'):''));
       if(m.silent)x.push(T('Bạn phải im lặng trong ngày đầu.','Stay silent on day one.'));
@@ -46,6 +61,15 @@
       if (m.checks?.length) x.push(m.checks.slice(-3).map(c => `Đêm ${c.n}: ${nm(c.id)} ${c.wolf ? 'là Sói' : 'không phải Sói'}`).join('<br>'));
       if (m.target) x.push('Đang ngắm: ' + nm(m.target));
       if (m.potions) x.push(`Bình cứu: ${m.potions.heal ? 'còn' : 'đã dùng'}. Bình độc: ${m.potions.poison ? 'còn' : 'đã dùng'}.`);
+      if(preview){
+        const role=ROLES[m.role];
+        return `<div class="peekCard" role="group" aria-label="${esc(role.name)}">
+          <img class="peekArt" src="${g.ART?.[m.role]||'art/'+m.role+'.webp'}" draggable="false" alt="">
+          <div class="peekCopy"><h2>${esc(role.name)}</h2><p>${esc(role.desc)}</p>
+          ${x.length?`<div class="peekInfo">${x.join('<br>')}</div>`:''}</div>
+          <span class="peekHint">${T('Thả tay để ẩn bài','Release to hide')}</span>
+        </div>`;
+      }
       return `<button style="--art:url(${g.ART?.[m.role]||'art/'+m.role+'.webp'})" class="hold up ${mini ? 'mini' : ''}" data-hold>${icon(m.role, '#ffe3b0')}<b>${ROLES[m.role].name}</b><span class="small">${ROLES[m.role].desc}</span>${x.length ? `<span class="small"><strong>${x.join('<br>')}</strong></span>` : ''}</button>`;
     }
     const board = () => `<ul class="names">${v.players.map(p => `<li class="${p.alive ? '' : 'dead'} ${p.online ? '' : 'off'}"><span class="n">${v.players.indexOf(p)+1}. ${esc(p.name)}</span><small>${p.role ? (p.original&&p.original!==p.role?ROLES[p.original].name+' → ':'')+ROLES[p.role].name : !p.alive ? 'Đã ra đi' : p.online ? '' : 'Mất mạng'}</small></li>`).join('')}</ul>`;
@@ -249,7 +273,7 @@
         html=h;body.innerHTML=h;
         if(extrasOpen){applyFilter();const list=root.querySelector('.extraList');if(list)list.scrollTop=pos}
       }
-      clock();
+      showPeek();clock();
     }
     const speakerScreen = () => {
       if(v.isHost&&!v.manual){
@@ -295,9 +319,26 @@
     });
     root.addEventListener('toggle', e => { if(e.target.matches('[data-times]'))timeOpen=e.target.open;else if(e.target.matches('details'))open=e.target.open; }, true);
     root.addEventListener('change', e => { const k = e.target.dataset.cfg; if(k){const [key,role]=k.split(':');send({t:'cfg',k:key,role,v:+e.target.value})} });
-    const hold = on => { if (holding === on) return; holding = on; draw(); if (on && v.phase === 'reveal' && !v.me.seen) send({ t: 'seen' }); };
-    root.addEventListener('pointerdown', e => { if (e.target.closest('[data-hold]')) { e.preventDefault(); hold(true); } });
-    for (const x of ['pointerup', 'pointercancel', 'blur', 'visibilitychange']) (x === 'visibilitychange' ? document : g).addEventListener(x, () => hold(false));
+    const hold = on => { if (holding === on) return; holding = on; if(!on)drag=null; draw(); if (on && v.phase === 'reveal' && !v.me.seen) send({ t: 'seen' }); };
+    let drag=null;
+    root.addEventListener('pointerdown', e => {
+      const trigger=e.target.closest('[data-hold]');
+      if(!trigger||e.isPrimary===false||e.button!==0)return;
+      e.preventDefault();
+      if(trigger.classList.contains('mini')){
+        if(trigger.hasPointerCapture && !trigger.hasPointerCapture(e.pointerId) && e.isTrusted)trigger.setPointerCapture(e.pointerId);
+        drag={id:e.pointerId,y:e.clientY};
+      }
+      hold(true);
+    });
+    root.addEventListener('pointermove',e=>{
+      if(!holding||peek.hidden||drag?.id!==e.pointerId)return;
+      const copy=peek.querySelector('.peekCopy');
+      if(copy)copy.scrollTop+=drag.y-e.clientY;
+      drag.y=e.clientY;
+    });
+    root.addEventListener('lostpointercapture',e=>{if(drag?.id===e.pointerId)hold(false)});
+    for (const x of ['pointerup', 'pointercancel', 'blur', 'pagehide', 'visibilitychange']) (x === 'visibilitychange' ? document : g).addEventListener(x, () => hold(false));
     root.addEventListener('contextmenu', e => { if (e.target.closest('[data-hold]')) e.preventDefault(); });
     root.addEventListener('keydown', e => { if ((e.key === ' ' || e.key === 'Enter') && e.target.closest('[data-hold]')) { e.preventDefault(); hold(true); body.querySelector('[data-hold]')?.focus(); } });
     root.addEventListener('keyup', () => hold(false));
@@ -306,7 +347,7 @@
         const changed = !v || v.phase !== nv.phase || v.step?.role !== nv.step?.role;
         if (changed) { privateOpen=false;root.scrollTop=0;toast.hidden=true; pend = null; open = false; if (v?.phase !== nv.phase) { expanded='';extrasOpen=false;holding = false; root.scrollTop = 0; } }
         v = nv; end = v.left ? performance.now() + v.left / (o.speed?.() || 1) : 0; draw();
-      }, reset() { pend = null; holding = false; html = ''; root.scrollTop = 0; }, toast: say, redraw: draw, destroy() { clearInterval(timer); },
+      }, reset() { closePeek();drag=null;pend = null; holding = false; html = ''; root.scrollTop = 0; }, toast: say, redraw: draw, destroy() { holding=false;closePeek();clearInterval(timer); },
     };
   }
   g.WWUI = { mount, esc, HERO, icon };
