@@ -6,6 +6,8 @@ function englishCue(v){
  if(k==='sleep')return 'Night falls. Hold your phone against your chest and close your eyes.'
  if(k==='laydown')return 'Keep your eyes closed. Set your phones face down.'
  const r=({identity:'Everyone',pair:'Everyone',answer:'Departed players'})[role]||WW.ROLES[role]?.name||'Players'
+ if(v.step.alert==='warn')return r+', ten seconds left.'
+ if(v.step.alert==='short')return r+', wake up. You have ten seconds.'
  if(k==='close')return r+', hide your phone and close your eyes.'
  return r+', wake up. '+({identity:'Check your own role privately.',pair:'Check your own phone for a partner.',answer:'Answer if asked.',r0:'Choose two lovers.',wolf:'Choose victims together.',guard:'Who will you protect?',hunter:'Keep your target or choose another.',seer:'Who will you inspect?',witch:'Will you use a potion?'}[role]||'')
  }

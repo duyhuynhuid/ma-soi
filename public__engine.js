@@ -145,6 +145,9 @@
     if(s.k==='turn'){
       const seconds=k==='identity'?8:k==='pair'?10:(r.cfg.secs[k]||r.cfg.pace);
       go(r,'night',seconds,now);
+      if(k!=='identity'&&k!=='pair'&&seconds===10){
+        s.alert='short';say(r,roleName(k)+' thức dậy. Bạn có 10 giây.');return;
+      }
       const cue={r0:'Thần Tình Yêu thức dậy. Chọn hai người để ghép đôi.',pair:'Cả làng nhìn riêng màn hình để kiểm tra ghép đôi, sau đó nhắm mắt.',identity:'Cả làng hé mắt nhìn riêng màn hình để kiểm tra vai của mình.',answer:'Người đã khuất mở mắt. Nếu được hỏi, hãy trả lời.'};
       say(r,cue[k]||ASK[k]||roleName(k)+' thức dậy. Hãy xem hướng dẫn trên điện thoại.');
     }
@@ -423,7 +426,16 @@
     go(r,'verdict',12,now);say(r,news);
   }
   function tick(r,now){
-    if(!r.endsAt||now<r.endsAt)return false;
+    if(!r.endsAt)return false;
+    if(now<r.endsAt){
+      // Public cue at the same instant for every room member, regardless of picks.
+      const s=r.step,left=r.endsAt-now;
+      if(!r.manual&&r.phase==='night'&&s?.k==='turn'&&!s.alert&&
+          !['identity','pair'].includes(s.role)&&left<=10000&&left>8000){
+        s.alert='warn';say(r,roleName(s.role)+' còn 10 giây.');return true;
+      }
+      return false;
+    }
     if(r.phase==='night')nextStep(r,now);
     else if(r.phase==='day')openVote(r,now);
     else if(r.phase==='vote')closeVote(r,now);
@@ -441,10 +453,11 @@
       return;
     }
     if(r.manual && r.hostId!==id && !['seen','confirmRole'].includes(a.t))fail('Chỉ quản trò được điều khiển.');
-    const me = P(r, id) || (r.manual && id===r.hostId && r.speakers.find(x=>x.id===id)); if (!me) fail('Bạn không ở trong phòng này.');
+    const me = P(r, id) || (id===r.hostId && r.speakers.find(x=>x.id===id)); if (!me) fail('Bạn không ở trong phòng này.');
     const host = r.hostId === id, needHost = () => host || fail('Chỉ chủ phòng làm được việc này.');
     const at = x => r.phase === x || fail('Đã qua lượt này rồi.');
     if(a.t==='night'&&r.phase==='reveal'&&r.players.some(p=>!p.confirmed))fail('Cần chờ tất cả người chơi xác nhận vai trò.');
+    if(!r.manual&&host&&!P(r,id)&&!['role','start','kick','cfg','again','stop','autoRoles','night','more','tovote'].includes(a.t))fail('Máy loa không có ghế chơi.');
     if(r.manual && host){
       const stage=()=>{if(!['night','day'].includes(r.phase))fail('Chưa đến lượt.')};
       if(a.t==='mark'){stage();if(!isAlive(r,a.id))fail('Ghế không hợp lệ.');r.pending=r.pending.includes(a.id)?r.pending.filter(i=>i!==a.id):[...r.pending,a.id];r.preview=false;return}
@@ -544,7 +557,7 @@
       roles: r.roles, cfg: r.cfg, me: null,
     };
     if (r.phase === 'lobby') { v.error = roleError(r); v.autoRoles = r.autoRoles; }
-    if (r.phase === 'night') v.step = { k: s.k, role: s.role };
+    if (r.phase === 'night') v.step = { k: s.k, role: s.role, alert:s.alert };
     if (['day', 'verdict', 'end'].includes(r.phase)) v.deaths = r.deaths;
     if (r.phase === 'vote'){v.voted=Object.keys(r.votes);v.eligible=r.players.filter(p=>eligible(r,p)).length}
     if (r.phase === 'verdict' || end) v.tally = r.tally;

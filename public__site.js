@@ -53,11 +53,12 @@ function portal(root,enter,msg){
  const create=page==='create',recover=page==='recover'
  content=`<section class="entry"><form id="f"><div class="tabs">${link('join',T('Vào phòng','Join'),!create&&!recover?'gold':'')}${link('create',T('Tạo phòng','Create'),create?'gold':'')}</div><h2>${recover?T('Khôi phục quyền','Restore access'):create?T('Lập bàn chơi','Set up a table'):T('Tham gia bàn','Join the table')}</h2>
  ${create?`<label>${T('Quản trò','Moderator')}<select id="mode"><option value="auto">${T('Tự động · 55 vai','Automatic · 55 roles')}</option><option value="manual" ${manual?'selected':''}>${T('Tôi làm quản trò · từ 5 người','I moderate · 5+ players')}</option></select></label><label id="deckLabel">${T('Bộ vai gợi ý','Suggested deck')}<select id="deck">${decks.map((d,i)=>`<option value="${i}" ${i===deck?'selected':''}>${d}</option>`).join('')}</select></label>`:''}
+ ${recover?'':`<label id="deviceLabel" ${create&&manual?'hidden':''}>${T('Máy này dùng để','Use this device as')}<select id="device"><option value="player">${T('Người chơi · nhận bài','Player · receive a card')}</option><option value="speaker">${T('Loa quản trò · không nhận bài','Narrator speaker · no card')}</option></select><small id="deviceHint">${T('Máy này không phát giọng quản trò.','Narration is off on this device.')}</small></label>`}
  ${recover?'':`<label id="nameLabel" ${create&&manual?'hidden':''}>${T('Tên của bạn','Your name')}<input maxlength="14" id="name" autocomplete="nickname" value="${esc(name)}" placeholder="${T('Nhập tên','Enter name')}" ${create&&manual?'':'required'}></label>`}
  ${create?`<label>${T('Số ghế tối đa (tùy chọn)','Seat limit (optional)')}<input type="number" id="capacity" min="${manual?5:3}" step="1" inputmode="numeric" placeholder="${T('Không giới hạn','No limit')}"></label>`:`<label>${T('Mã phòng','Room code')}<input id="code" value="${esc(code)}" maxlength="4" minlength="4" required placeholder="ABCD"></label>`}
  ${recover?`<label>${T('Mã khôi phục','Recovery key')}<input id="key" required autocomplete="off"></label>`:''}
  <button class="gold" id="go">${recover?T('Khôi phục','Recover'):create?T('Tạo phòng','Create room'):T('Vào phòng','Join room')} ${arrow}</button>
- ${page==='join'?`<button type="button" id="spk">${T('Dùng máy này làm loa','Join as speaker')}</button>`:''}
+
  <div id="msg" role="alert">${esc(msg)}</div><a href="#${recover?'create':'recover'}">${recover?T('Quay lại','Back'):T('Khôi phục quyền chủ phòng','Recover host access')}</a></form></section>`
  }else if(page==='roles')content=`<section>${heading(T('Thư viện','Library'),T('Nhân vật','Characters'))}<div class="filters"><input id="search" value="${esc(search)}" placeholder="${T('Tìm nhân vật','Search roles')}"><select id="team"><option value="">${T('Tất cả phe','All teams')}</option>${Object.entries(teams).map(([k,t])=>`<option value="${k}" ${filter===k?'selected':''}>${t}</option>`).join('')}</select><select id="set"><option value="">${T('Tất cả bộ bài','All decks')}</option>${decks.map((t,i)=>`<option value="${i}" ${set===String(i)?'selected':''}>${t}</option>`).join('')}</select></div><div class="gallery" id="grid">${grid()}</div></section>`
  else if(page==='decks')content=`<section>${heading(T('Tự động hoặc trực tiếp','Automatic or manual'),T('Bộ bài','Decks'))}<p>${T('Bộ gợi ý thay đổi theo số người. Khi chơi tự động, bạn có thể trộn cả 55 vai trong phòng chờ.','The suggested setup scales with the group. In automatic mode you can mix all 55 roles in the lobby.')}</p>${deckList()}</section>`
@@ -82,9 +83,14 @@ function portal(root,enter,msg){
  if(d.role)show(library.find(x=>x.id===d.role))
  if('deck'in d){set=d.deck;search=filter='';location.hash='roles'}
  if('play'in d){manual=false;deck=+d.play;location.hash='create'}
- if(b.id==='spk'&&$('#code').reportValidity())submit(true)
+
  }
- root.oninput=e=>{let x=e.target;if(x.id==='name')name=x.value;if(x.id==='mode'){manual=x.value==='manual';$('#nameLabel').hidden=manual;$('#name').required=!manual;$('#capacity').min=manual?5:3}
+ root.oninput=e=>{let x=e.target;if(x.id==='name')name=x.value;if(x.id==='mode'){manual=x.value==='manual';$('#deviceLabel').hidden=manual;$('#capacity').min=manual?5:3}
+ if(x.id==='device'||x.id==='mode'){
+   const human=!!$('#mode')&&manual, speaker=$('#device').value==='speaker';
+   $('#nameLabel').hidden=human||speaker;$('#name').required=!human&&!speaker;
+   $('#deviceHint').textContent=speaker?($('#mode')?T('Bạn vẫn là chủ phòng. Máy này phát lời dẫn và không chiếm ghế.','You host without taking a seat.'):T('Máy này phát lời dẫn cho cả bàn, không chiếm ghế.','Play narration for the table without taking a seat.')):T('Máy này không phát giọng quản trò.','Narration is off on this device.');
+ }
  if(x.id==='deck')deck=+x.value
  if($('#grid')){filter=$('#team').value;set=$('#set').value;search=$('#search').value;$('#grid').innerHTML=grid()}}
  let entering=false;
@@ -95,6 +101,6 @@ function portal(root,enter,msg){
  try{await enter(path,{name:$('#name')?.value,code:$('#code')?.value.trim().toUpperCase(),key:$('#key')?.value,manual:path==='create'&&manual,capacity:+$('#capacity')?.value,deck,speaker});window.onhashchange=null}
  catch(e){message.textContent=e.message;submitButton.disabled=false}finally{entering=false}
  }
- root.onsubmit=e=>{e.preventDefault();submit(false)}
+ root.onsubmit=e=>{e.preventDefault();submit($('#device')?.value==='speaker'&&!($('#mode')&&manual))}
  window.onhashchange=render;render()
 }

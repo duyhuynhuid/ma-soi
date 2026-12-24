@@ -178,7 +178,8 @@
     if(v.phase==='lobby')return ['lobby'];
     if(v.phase==='reveal')return [v.left?'ready':'deal'];
     if(v.phase==='night'){
-      const {k,role}=v.step;
+      const {k,role,alert}=v.step;
+      if(k==='turn'&&alert)return [alert+'_'+role];
       return [role?k+'_'+role:k];
     }
     if(v.phase==='vote')return [v.repeat?'repeat':'vote'];

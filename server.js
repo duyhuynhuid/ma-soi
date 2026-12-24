@@ -38,8 +38,8 @@ const API = {
     r.capacity=Number.isSafeInteger(b.capacity)&&b.capacity>=(r.manual?5:WW.MIN)?b.capacity:null;
     r.deck=[1,2].includes(b.deck)?b.deck:0;
     r.roles=WW.suggest(r.manual?5:WW.MIN,r.manual,r.deck);
-    const s = enter(R, { name: b.name,speaker:r.manual });
-    if(r.manual){r.hostId=R.tokens.get(s.token);r.speakers[0].speaker=false;push(R)}
+    const s = enter(R, { name: b.name,speaker:r.manual||b.speaker===true });
+    if(r.speakers.length){r.hostId=R.tokens.get(s.token);r.speakers[0].speaker=!r.manual;push(R)}
     rooms.set(code, R); return s;
   },
   recover(b){
@@ -68,10 +68,10 @@ const API = {
       for(const i of [...R.tokens.values()])drop(R,i,'Quản trò đã đóng phòng.');
       rooms.delete(r.code);return {}
     }
-    if(r.phase==='end'){const p=person(R,id);if(p)p.online=false;drop(R,id,'');push(R);return {}}
+    if(r.phase==='end'){if(!r.manual&&id===r.hostId&&r.players.some(p=>p.online&&p.id!==id))r.hostId=r.players.find(p=>p.online&&p.id!==id).id;const p=person(R,id);if(p)p.online=false;drop(R,id,'');push(R);return {}}
     if (r.phase !== 'lobby' && r.players.some(p => p.id === id)) return {};
     r.players = r.players.filter(p => p.id !== id); r.speakers = r.speakers.filter(p => p.id !== id); drop(R, id, '');
-    if (!r.manual && !r.players.length) { rooms.delete(r.code); return {}; }
+    if (!r.manual && !r.players.length && !r.speakers.some(p=>p.id===r.hostId)) { rooms.delete(r.code); return {}; }
     if (r.hostId === id) r.hostId = r.players[0].id;
     if (r.autoRoles) r.roles = WW.suggest(Math.max(WW.MIN, r.players.length),r.manual,r.deck);
     push(R); return {};
@@ -129,7 +129,7 @@ setInterval(() => {
   for (const [code, R] of rooms) {
     const r = R.r, now = Date.now(); let ch = WW.tick(r, clock());
     // Chủ phòng mất mạng quá 45 giây thì chuyển quyền cho người khác còn mạng.
-    const h = r.players.find(p => p.id === r.hostId);
+    const h = person(R,r.hostId);
     if (r.manual || h?.online) R.hostGone = 0; else if (!R.hostGone) R.hostGone = now;
     else if (now - R.hostGone > 45000) { const n = r.players.find(p => p.online); if (n) { r.hostId = n.id; R.hostGone = 0; ch = true; } }
     if (ch) push(R);

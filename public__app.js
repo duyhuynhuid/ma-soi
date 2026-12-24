@@ -100,7 +100,7 @@
     document.body.className='';
     if(msg)history.replaceState(null,'','/#join');
     portal(old,async(path,b)=>{
-      const speaker=b.speaker||(path==='create'&&!b.manual);
+      const speaker=b.speaker===true;
       if(speaker)WWAudio.unlock();
       try{const s=await api(path,b);s.speaker=!!speaker;store.set(s);awake();connect(s,speaker)}
       catch(e){WWAudio.stop();throw e}

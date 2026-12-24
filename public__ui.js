@@ -28,7 +28,8 @@
     root.classList.add('ww'); root.innerHTML = '<div class="toast" role="status" hidden></div>';
     const toast = root.firstChild, body = document.createElement('div'); body.style.display = 'contents'; root.prepend(body);
     const nm = id => esc(v.players.find(p => p.id === id)?.name);
-    const top = t => `<div class="top"><h2>${t}</h2><span class="clock" data-clock></span></div>`;
+    const actionClock=()=>v.phase==='night'&&!v.manual&&v.step?.k==='turn';
+    const top = t => actionClock()?`<h2>${t}</h2>`:`<div class="top"><h2>${t}</h2><span class="clock" data-clock></span></div>`;
     const spk = () => `<button data-a="speaker" aria-pressed="${o.speakerOn()}">${o.speakerOn() ? 'Đang làm loa. Chạm để tắt' : 'Dùng máy này làm loa'}</button>${o.speakerOn()&&o.replay?btn('replay',T('Nghe lại lời quản trò','Replay narration')):''}`;
     const btn = (a, t, main, dis) => `<button data-a="${a}" ${main ? 'class="main"' : ''} ${dis ? 'disabled' : ''}>${t}</button>`;
     const pickList = (sel, ban, note, act = 'pick') => `<div class="names">${v.players.filter(p => p.alive).map(p => {
@@ -127,7 +128,7 @@
         const seconds=[10,15,20,25,30,40,45,60,75,90,120].map(x=>[x,x+T(' giây',' s')]);
         const timed=[...new Set((WW.sequence||WW.ORDER).filter(k=>WW.ROLES[k]&&(k==='wolf'||c[k])))];
         const customTimes=timed.length?`<details data-times ${timeOpen?'open':''}><summary>${T('Chỉnh riêng từng vai','Individual role times')}</summary>${timed.map(k=>`<div class="set"><span>${esc(WW.ROLES[k].name)}</span>${sel('roleTime:'+k,v.cfg.secs[k]||0,[[0,T('Theo chung','Default')],...seconds])}</div>`).join('')}</details>`:'';
-        return `<div class="roomTitle">${v.manual?T('Quản trò trực tiếp','Human moderator')+' · '+decks[v.deck]:T('Phòng chờ','Lobby')}</div><div class="top"><div><p class="dim">Mã phòng</p><div class="code">${esc(v.code)}</div></div>${o.qr ? `<div class="qr">${o.qr(v.code)}</div>` : ''}</div>
+        return `${!v.manual&&!v.me?'<p class="dim">'+T('Loa quản trò · Không nhận bài','Narrator speaker · No card')+'</p>':''}<div class="roomTitle">${v.manual?T('Quản trò trực tiếp','Human moderator')+' · '+decks[v.deck]:T('Phòng chờ','Lobby')}</div><div class="top"><div><p class="dim">Mã phòng</p><div class="code">${esc(v.code)}</div></div>${o.qr ? `<div class="qr">${o.qr(v.code)}</div>` : ''}</div>
           ${o.invite?btn('invite',T('Chia sẻ liên kết phòng','Share room link')):''}
           <div class="top"><h2>${n}${v.capacity?'/'+v.capacity:''} người</h2>${o.leave ? btn('leave', 'Rời phòng') : ''}</div>
           <ul class="names">${v.players.map(p => `<li class="${p.online ? '' : 'off'}"><span class="n">${esc(p.name)}</span><small>${p.host ? 'Chủ phòng' : p.online ? '' : 'Mất mạng'}</small>${h && !p.host ? `<button class="x" data-a="kick" data-id="${esc(p.id)}" aria-label="Mời ${esc(p.name)} ra">✕</button>` : ''}</li>`).join('')}</ul>
@@ -145,11 +146,11 @@
       },
       reveal() {
         const ok = v.players.filter(p => p.confirmed).length, n = v.players.length;
-        const ready=v.me.confirmed;
+        const ready=v.me?.confirmed;
         const pending=v.players.filter(p=>!p.confirmed).map(p=>esc(p.name));
-        const status=ready?'<p class="dim">'+T('✓ Bạn đã xác nhận','✓ Role confirmed')+'</p>':
+        const status=!v.me?spk():ready?'<p class="dim">'+T('✓ Bạn đã xác nhận','✓ Role confirmed')+'</p>':
           btn('confirmRole',T('Tôi đã hiểu nhiệm vụ của mình','I understand my role'),1,!v.me.seen||holding);
-        return `${top('Vai của bạn')}${card()}${status}
+        return `${top(v.me?'Vai của bạn':T('Loa quản trò','Narrator speaker'))}${card()}${status}
           <p class="dim">${ok}/${n} ${T('người đã xác nhận','players confirmed')}</p>
           ${v.isHost ? (pending.length?'<p class="small">'+T('Chờ xác nhận · ','Waiting for · ')+pending.join(', ')+'</p>':'')+
             btn('night', ok<n ? T('Chờ mọi người xác nhận','Waiting for confirmation') : T('Bắt đầu đêm đầu tiên','Start first night'),1,ok<n) : ready?'<p>Chờ chủ phòng bắt đầu đêm.</p>':''}${hostMenu()}`;
@@ -240,6 +241,9 @@
         h+=btn('speaker',o.speakerOn()?T('Tắt âm nền','Turn ambience off'):T('Bật âm nền ngày và đêm','Turn night ambience on'));
       if(o.replay&&o.speakerOn()&&v.phase!=='end'&&g.WWAudio?.volumeControl)
         h+=g.WWAudio.volumeControl(document.documentElement.lang==='en');
+      if(actionClock()&&(v.turn||!v.me)){
+        h+=`<div class="nightTimer"><span data-remaining>${T('Còn lại','Remaining')}</span><strong role="timer" data-clock></strong></div>`;
+      }
       if (h !== html) {
         const pos=root.querySelector('.extraList')?.scrollTop||0;
         html=h;body.innerHTML=h;
@@ -247,8 +251,21 @@
       }
       clock();
     }
-    const speakerScreen = () => `<div class="shut"><h1>Phòng ${esc(v.code)}</h1><p class="news">${esc(v.say?.text || 'Máy này đang làm loa.')}</p>${spk()}${o.leave?btn('leave',T('Rời phòng','Leave')):''}</div>`;
-    const clock = () => { const c = body.querySelector('[data-clock]'); if (c) { const t = end ? mmss(Math.max(0, end - performance.now())) : ''; if (c.textContent !== t) c.textContent = t; } };
+    const speakerScreen = () => {
+      if(v.isHost&&!v.manual){
+        if(v.phase==='reveal')return S.reveal();
+        if(v.phase==='end')return S.end();
+      }
+      return `<div class="shut"><h1>Phòng ${esc(v.code)}</h1><p class="news">${esc(v.say?.text || 'Máy này đang làm loa.')}</p>${spk()}${v.isHost&&v.phase==='day'?btn('tovote','Bỏ phiếu ngay',1):''}${v.isHost&&['day','vote','verdict'].includes(v.phase)?hostMenu():''}${o.leave&&(!v.isHost||v.manual)?btn('leave',T('Rời phòng','Leave')):''}</div>`;
+    };
+    const clock = () => { const c = body.querySelector('[data-clock]'); if (c) { const ms=o.remaining?o.remaining():Math.max(0,(end-performance.now())*(o.speed?.()||1));
+      if(actionClock()){
+        const box=c.parentElement,urgent=ms<=10000;
+        box.classList.toggle('urgent',urgent);
+        const label=box.querySelector('[data-remaining]');
+        if(label){const msg=ms<=0?T('Hết giờ','Time up'):urgent?T('Sắp hết giờ','Time running out'):T('Còn lại','Remaining');if(label.textContent!==msg)label.textContent=msg}
+      }
+      const t = end||actionClock()? mmss(ms) : ''; if (c.textContent !== t) c.textContent = t; } };
     const timer = o.frozen ? 0 : setInterval(clock, 250);
 
     const say = m => { toast.textContent = m; toast.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => toast.hidden = true, 3500); };
