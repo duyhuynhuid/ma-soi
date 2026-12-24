@@ -1,6 +1,7 @@
 function englishCue(v){
  if(v.say?.reminder==='minute')return 'One minute left for discussion.'
- if(v.say?.reminder==='lastVote')return 'Five seconds left. Quiet please, finish voting.'
+ if(v.say?.reminder==='lastDiscussion')return 'Five seconds left. Quiet please, get ready to vote.'
+ if(v.say?.reminder==='lastVote')return 'Five seconds left to vote.'
  if(v.say?.extended)return 'Continue the discussion.'
 
  const names=(v.deaths||[]).map(id=>v.players.find(x=>x.id===id)?.name).join(' and ')

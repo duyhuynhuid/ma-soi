@@ -379,6 +379,7 @@
     const news='Trời sáng rồi, mọi người mở mắt. '+(dead.length?'Đêm qua, '+playerNames(r,dead)+' đã ra đi.':'Đêm qua, cả làng đều bình an.');
     if(finish(r,now,news))return;
     go(r,'day',r.cfg.discuss,now);
+    r.discussionClosing=false;
     r.minuteAnnounced=r.cfg.discuss===60;
     say(r,news+' Cả làng bắt đầu thảo luận.'+(r.minuteAnnounced?' Thời gian thảo luận còn 1 phút.':''),'bell');
     if(r.minuteAnnounced)r.say.oneMinuteStart=true;
@@ -438,10 +439,15 @@
         say(r,'Thời gian thảo luận còn 1 phút.');
         r.say.reminder='minute';return true;
       }
+      if(!r.manual&&r.phase==='day'&&!r.discussionClosing&&left<=5000&&left>3500){
+        r.discussionClosing=true;
+        say(r,'Còn 5 giây. Cả làng im lặng, tập trung bỏ phiếu.');
+        r.say.reminder='lastDiscussion';return true;
+      }
       if(!r.manual&&r.phase==='vote'&&!r.voteAnnounced&&!r.skipVote&&left<=5000&&left>3500
         &&alive(r).some(p=>eligible(r,p)&&!r.votes[p.id])){
         r.voteAnnounced=true;
-        say(r,'Còn 5 giây. Cả làng im lặng, tập trung bỏ phiếu.');
+        say(r,'Còn 5 giây để bỏ phiếu.');
         r.say.reminder='lastVote';return true;
       }
       if(!r.manual&&r.phase==='night'&&s?.k==='turn'&&!s.alert&&
@@ -527,8 +533,9 @@
         at('reveal');me.seen=true;
         return;
       case 'night': needHost(); at('reveal'); return beginNight(r, now);
-      case 'more': needHost(); at('day'); r.endsAt += 60000; r.minuteAnnounced=false;
-        if(r.say?.reminder==='minute')r.say={id:r.say.id,text:'Cả làng tiếp tục thảo luận.',extended:true};
+      case 'more': needHost(); at('day'); r.endsAt += 60000; r.minuteAnnounced=false; r.discussionClosing=false;
+        if(r.say?.reminder==='lastDiscussion'){say(r,'Cả làng tiếp tục thảo luận.');r.say.extended=true;}
+        else if(r.say?.reminder==='minute')r.say={id:r.say.id,text:'Cả làng tiếp tục thảo luận.',extended:true};
         else if(r.say?.oneMinuteStart){delete r.say.oneMinuteStart;r.say.text=r.say.text.replace(' Thời gian thảo luận còn 1 phút.','')}
         return;
       case 'tovote': needHost(); at('day'); return openVote(r, now);

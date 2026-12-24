@@ -183,6 +183,7 @@
       return [role?k+'_'+role:k];
     }
     if(v.phase==='day'&&v.say?.reminder==='minute')return ['minute'];
+    if(v.phase==='day'&&v.say?.reminder==='lastDiscussion')return ['lastDiscussion'];
     if(v.phase==='day'&&v.say?.extended)return ['discuss'];
     if(v.phase==='vote'&&v.say?.reminder==='lastVote')return ['lastVote'];
     if(v.phase==='vote')return [v.repeat?'repeat':'vote'];
@@ -240,7 +241,7 @@
     cancel();last=stamp;
     const token=generation;
 
-    if(!force&&v.say?.reminder&&v.left<(v.phase==='day'?57000:3400)){balance();return}
+    if(!force&&v.say?.reminder&&v.left<(v.say.reminder==='minute'?57000:3400)){balance();return}
     if(!v.say&&v.phase!=='lobby'){balance();return}
     speaking=true;balance();
     if(dawnDelay){
